@@ -1,0 +1,152 @@
+using GitSplice.Core.Parsing;
+
+namespace GitSplice.Core;
+
+/// <summary>
+/// A git working tree (main checkout or linked worktree). All operations shell out to the git CLI,
+/// so behaviour matches command-line git exactly (hooks, config, credential helpers, LFS...).
+/// </summary>
+public sealed partial class Repository
+{
+    public string WorkTree { get; }
+    /// <summary>Git directory of this worktree (.git, or .git/worktrees/&lt;name&gt; for linked worktrees).</summary>
+    public string GitDir { get; }
+    /// <summary>Shared git directory (same for all worktrees).</summary>
+    public string CommonDir { get; }
+    public GitRunner Runner { get; }
+
+    public bool IsLinkedWorktree => !PathUtil.Same(GitDir, CommonDir);
+
+    private Repository(string workTree, string gitDir, string commonDir, GitRunner runner)
+    {
+        WorkTree = workTree;
+        GitDir = gitDir;
+        CommonDir = commonDir;
+        Runner = runner;
+    }
+
+    public static async Task<Repository> OpenAsync(string path, GitRunner? runner = null)
+    {
+        runner ??= new GitRunner();
+        if (!Directory.Exists(path)) throw new DirectoryNotFoundException($"Folder not found: {path}");
+        var r = await runner.RunAsync(path,
+            new[] { "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir" },
+            new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        if (!r.Success) throw new GitException(r);
+        var lines = r.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 3) throw new InvalidOperationException($"'{path}' is not inside a git working tree.");
+        return new Repository(PathUtil.Normalize(lines[0]), PathUtil.Normalize(lines[1]), PathUtil.Normalize(lines[2]), runner);
+    }
+
+    public static async Task<Repository> InitAsync(string path, string? initialBranch = null, GitRunner? runner = null)
+    {
+        runner ??= new GitRunner();
+        Directory.CreateDirectory(path);
+        var args = new List<string> { "init" };
+        if (!string.IsNullOrWhiteSpace(initialBranch)) { args.Add("-b"); args.Add(initialBranch!); }
+        args.Add(path);
+        var r = await runner.RunAsync(path, args).ConfigureAwait(false);
+        if (!r.Success) throw new GitException(r);
+        return await OpenAsync(path, runner).ConfigureAwait(false);
+    }
+
+    public static async Task<Repository> CloneAsync(string url, string path, GitRunner? runner = null, CancellationToken ct = default)
+    {
+        runner ??= new GitRunner();
+        var parent = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
+        Directory.CreateDirectory(parent);
+        var r = await runner.RunAsync(parent, new[] { "clone", "--progress", url, path }, ct).ConfigureAwait(false);
+        if (!r.Success) throw new GitException(r);
+        return await OpenAsync(path, runner).ConfigureAwait(false);
+    }
+
+    /// <summary>Opens another worktree of the same repository.</summary>
+    public Task<Repository> OpenWorktreeAsync(string path) => OpenAsync(path, Runner);
+
+    // ---- low-level helpers -------------------------------------------------------------
+
+    internal async Task<GitResult> RunAsync(params string[] args)
+    {
+        var r = await Runner.RunAsync(WorkTree, args).ConfigureAwait(false);
+        if (!r.Success) throw new GitException(r);
+        return r;
+    }
+
+    internal async Task<GitResult> RunAsync(IEnumerable<string> args, GitCallOptions options, CancellationToken ct = default)
+    {
+        var r = await Runner.RunAsync(WorkTree, args, options, ct).ConfigureAwait(false);
+        if (!r.Success) throw new GitException(r);
+        return r;
+    }
+
+    internal Task<GitResult> TryRunAsync(params string[] args)
+        => Runner.RunAsync(WorkTree, args);
+
+    internal Task<GitResult> QueryAsync(params string[] args)
+        => RunAsync(args, new GitCallOptions { Quiet = true });
+
+    internal Task<GitResult> TryQueryAsync(params string[] args)
+        => Runner.RunAsync(WorkTree, args, new GitCallOptions { Quiet = true });
+
+    /// <summary>Runs an arbitrary git command (used by the UI's command box).</summary>
+    public Task<GitResult> RunRawAsync(IEnumerable<string> args, CancellationToken ct = default)
+        => Runner.RunAsync(WorkTree, args, ct);
+
+    public async Task<string?> GetConfigAsync(string key)
+    {
+        var r = await TryQueryAsync("config", "--get", key).ConfigureAwait(false);
+        return r.Success ? r.StdOut.Trim() : null;
+    }
+
+    public Task SetConfigAsync(string key, string value) => RunAsync("config", key, value);
+
+    public async Task<string?> ResolveAsync(string rev)
+    {
+        var r = await TryQueryAsync("rev-parse", "--verify", "--quiet", rev + "^{commit}").ConfigureAwait(false);
+        return r.Success ? r.StdOut.Trim() : null;
+    }
+
+    public async Task<string?> GetCurrentBranchAsync()
+    {
+        var r = await TryQueryAsync("symbolic-ref", "--quiet", "--short", "HEAD").ConfigureAwait(false);
+        return r.Success ? r.StdOut.Trim() : null;
+    }
+
+    public async Task<bool> IsAncestorAsync(string ancestor, string descendant)
+    {
+        var r = await TryQueryAsync("merge-base", "--is-ancestor", ancestor, descendant).ConfigureAwait(false);
+        return r.ExitCode == 0;
+    }
+
+    public async Task<string?> MergeBaseAsync(string a, string b)
+    {
+        var r = await TryQueryAsync("merge-base", a, b).ConfigureAwait(false);
+        return r.Success ? r.StdOut.Trim() : null;
+    }
+
+    /// <summary>Cheap fingerprint of repository state used to detect external changes.</summary>
+    public string GetStateFingerprint()
+    {
+        long Stamp(string p)
+        {
+            try
+            {
+                if (File.Exists(p)) return File.GetLastWriteTimeUtc(p).Ticks ^ new FileInfo(p).Length;
+                if (Directory.Exists(p)) return Directory.GetLastWriteTimeUtc(p).Ticks;
+            }
+            catch { }
+            return 0;
+        }
+        return string.Join(':',
+            Stamp(Path.Combine(GitDir, "HEAD")),
+            Stamp(Path.Combine(GitDir, "index")),
+            Stamp(Path.Combine(CommonDir, "packed-refs")),
+            Stamp(Path.Combine(CommonDir, "refs", "heads")),
+            Stamp(Path.Combine(CommonDir, "refs", "remotes")),
+            Stamp(Path.Combine(CommonDir, "refs", "tags")),
+            Stamp(Path.Combine(CommonDir, "worktrees")),
+            Stamp(Path.Combine(GitDir, "rebase-merge")),
+            Stamp(Path.Combine(GitDir, "rebase-merge", "done")),
+            Stamp(Path.Combine(GitDir, "MERGE_HEAD")));
+    }
+}

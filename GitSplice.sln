@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{DA0B655F-608F-47E1-AE3E-A737A5B20338}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitSplice.Core", "src\GitSplice.Core\GitSplice.Core.csproj", "{BFBFEF26-312B-4261-ADBF-073320008121}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E683CEF8-8CB6-4FBD-9690-FC253082C989}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitSplice.Core.Tests", "tests\GitSplice.Core.Tests\GitSplice.Core.Tests.csproj", "{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{BFBFEF26-312B-4261-ADBF-073320008121}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BFBFEF26-312B-4261-ADBF-073320008121}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BFBFEF26-312B-4261-ADBF-073320008121}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BFBFEF26-312B-4261-ADBF-073320008121}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{BFBFEF26-312B-4261-ADBF-073320008121} = {DA0B655F-608F-47E1-AE3E-A737A5B20338}
+		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C} = {E683CEF8-8CB6-4FBD-9690-FC253082C989}
+	EndGlobalSection
+EndGlobal
