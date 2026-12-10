@@ -1,0 +1,108 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        x:Class="GitSplice.App.Views.RebaseDialog"
+        x:DataType="vm:RebaseDialogViewModel"
+        Title="{Binding Title}"
+        Width="1120" Height="680" MinWidth="820" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel Margin="14">
+    <!-- Header -->
+    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,8">
+      <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Subtitle}" Classes="dim" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding MergeWarning}" IsVisible="{Binding HasMergeWarning}" Foreground="#D7BA7D" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Footer -->
+    <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0">
+      <TextBlock Text="{Binding Validation}" Foreground="#FF6E6E" TextWrapping="Wrap" IsVisible="{Binding !IsValid}" />
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="8">
+          <Button Content="Cancel" IsCancel="True" MinWidth="90" Click="OnCancel" />
+          <Button Content="{Binding OkText}" Classes="accent" IsDefault="True" MinWidth="120" IsEnabled="{Binding IsValid}" Click="OnOk" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="14" IsVisible="{Binding ShowOptions}" VerticalAlignment="Center">
+          <CheckBox Content="Autostash local changes" IsChecked="{Binding Autostash}" />
+          <CheckBox Content="Move stacked branches (--update-refs)" IsChecked="{Binding UpdateRefs}"
+                    ToolTip.Tip="Other local branches pointing at rewritten commits are moved along (git 2.38+). Branches checked out in other worktrees are left alone." />
+          <CheckBox Content="Keep commit dates" IsChecked="{Binding KeepDates}" ToolTip.Tip="--committer-date-is-author-date" />
+        </StackPanel>
+      </DockPanel>
+      <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,6,380">
+      <!-- Plan -->
+      <DockPanel Grid.Column="0">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+          <Button Classes="tool" Content="Pick (P)" Command="{Binding SetActionCommand}" CommandParameter="Pick" />
+          <Button Classes="tool" Content="Reword (R)" Command="{Binding SetActionCommand}" CommandParameter="Reword" />
+          <Button Classes="tool" Content="Edit (E)" Command="{Binding SetActionCommand}" CommandParameter="Edit" />
+          <Button Classes="tool" Content="Squash (S)" Command="{Binding SetActionCommand}" CommandParameter="Squash" />
+          <Button Classes="tool" Content="Fixup (F)" Command="{Binding SetActionCommand}" CommandParameter="Fixup" />
+          <Button Classes="tool" Content="Drop (D)" Command="{Binding SetActionCommand}" CommandParameter="Drop" />
+          <Separator Width="1" Margin="6,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Classes="tool" Content="▲" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move up (Alt+Up)" />
+          <Button Classes="tool" Content="▼" Command="{Binding MoveDownCommand}" ToolTip.Tip="Move down (Alt+Down)" />
+          <Separator Width="1" Margin="6,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Classes="tool" Content="+ exec" Command="{Binding AddExecCommand}" ToolTip.Tip="Run a command after the selected step (e.g. build/tests)" />
+          <Button Classes="tool" Content="+ break" Command="{Binding AddBreakCommand}" ToolTip.Tip="Pause the rebase after the selected step" />
+          <Button Classes="tool" Content="Remove step" Command="{Binding RemoveStepCommand}" />
+          <Separator Width="1" Margin="6,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Classes="tool" Content="Squash all" Command="{Binding SquashAllIntoFirstCommand}" ToolTip.Tip="Squash every commit into the first one" />
+          <Button Classes="tool" Content="Reset" Command="{Binding ResetCommand}" ToolTip.Tip="Undo all changes to the plan" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Bottom" Classes="dim" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                   Text="Drag rows by ⠿ to reorder. Keys: P R E S F D set the action, Alt+↑/↓ move. Squash/fixup folds a commit into the nearest commit above it." />
+        <ListBox x:Name="PlanList" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Classes="rows"
+                 BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:RebaseItemViewModel">
+              <Grid ColumnDefinitions="22,112,76,*,Auto" Height="30" Opacity="{Binding RowOpacity}" Background="Transparent">
+                <TextBlock Grid.Column="0" Text="⠿" Tag="drag" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Cursor="SizeAll" Classes="dim" ToolTip.Tip="Drag to reorder" />
+                <!-- Commit rows -->
+                <ComboBox Grid.Column="1" IsVisible="{Binding IsCommit}" ItemsSource="{Binding $parent[Window].DataContext.Actions}"
+                          SelectedItem="{Binding Action}" Width="104" Height="26" Padding="6,0" FontSize="12"
+                          BorderBrush="{Binding ActionBrush}" BorderThickness="2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" IsVisible="{Binding IsCommit}" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" Margin="4,0" />
+                <DockPanel Grid.Column="3" IsVisible="{Binding IsCommit}" Margin="{Binding Indent}">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding GroupInfo}" Foreground="#C586C0" FontSize="11" VerticalAlignment="Center" Margin="6,0" />
+                  <TextBlock Text="{Binding DisplaySubject}" TextDecorations="{Binding Strike}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <Border Grid.Column="4" IsVisible="{Binding HasBranches}" Classes="badge" Background="#2E7D32" Margin="4,0,6,0">
+                  <TextBlock Text="{Binding BranchesText}" FontSize="11" Foreground="White" />
+                </Border>
+                <!-- exec / break / raw steps -->
+                <TextBlock Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding IsStep}" Text="{Binding StepText}" Classes="mono"
+                           Foreground="#9CDCFE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0" />
+                <TextBox Grid.Column="3" IsVisible="{Binding IsStep}" Text="{Binding Command}" Classes="mono" Height="26" VerticalAlignment="Center"
+                         Watermark="shell command run in the worktree" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <!-- Message editor -->
+      <Border Grid.Column="2" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="10" CornerRadius="4">
+        <Panel>
+          <DockPanel IsVisible="{Binding ShowMessageEditor}">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding MessageEditorLabel}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap" />
+            <TextBlock DockPanel.Dock="Bottom" Classes="dim" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"
+                       Text="Lines starting with # are removed. The first line is the subject." />
+            <TextBox Text="{Binding MessageEditorText}" AcceptsReturn="True" TextWrapping="Wrap" Classes="mono" />
+          </DockPanel>
+          <StackPanel IsVisible="{Binding !ShowMessageEditor}" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="Commit message" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Classes="dim" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="Select a commit marked Reword to edit its message, or a commit that other commits are squashed into to write the combined message." />
+          </StackPanel>
+        </Panel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

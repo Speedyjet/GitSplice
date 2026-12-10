@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        x:Class="GitSplice.App.Views.WorktreeAddDialog"
+        x:DataType="vm:WorktreeAddViewModel"
+        Title="Add worktree"
+        Width="620" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="18" Spacing="8">
+    <TextBlock Text="Add worktree" FontSize="18" FontWeight="SemiBold" />
+    <TextBlock Classes="dim" TextWrapping="Wrap"
+               Text="A worktree is a second working folder of the same repository with its own checked-out branch. Commits, branches and stashes are shared; each branch can be checked out in only one worktree at a time." />
+
+    <TextBlock Text="Check out" FontWeight="SemiBold" Margin="0,6,0,0" />
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <RadioButton GroupName="mode" Content="New branch" IsChecked="{Binding IsNewBranch}" />
+      <RadioButton GroupName="mode" Content="Existing branch" IsChecked="{Binding IsExistingBranch}" IsEnabled="{Binding HasAvailableBranches}" />
+      <RadioButton GroupName="mode" Content="Detached commit" IsChecked="{Binding IsDetached}" />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" IsVisible="{Binding IsNewBranch}">
+      <TextBlock Text="Branch name" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" Text="{Binding NewBranch}" Watermark="feature/my-change" />
+    </Grid>
+
+    <Grid ColumnDefinitions="130,*" IsVisible="{Binding IsExistingBranch}">
+      <TextBlock Text="Branch" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableBranches}" SelectedItem="{Binding ExistingBranch}" HorizontalAlignment="Stretch" />
+    </Grid>
+
+    <Grid ColumnDefinitions="130,*" IsVisible="{Binding ShowStartPoint}">
+      <TextBlock Text="Start point" VerticalAlignment="Center" />
+      <AutoCompleteBox Grid.Column="1" Text="{Binding StartPoint, Mode=TwoWay}" ItemsSource="{Binding StartPoints}" FilterMode="Contains"
+                       Watermark="branch, tag or commit" MinimumPrefixLength="0" />
+    </Grid>
+
+    <CheckBox Content="Track the remote branch (set upstream)" IsChecked="{Binding Track}" IsVisible="{Binding IsNewBranch}" />
+
+    <TextBlock Text="Folder" FontWeight="SemiBold" Margin="0,6,0,0" />
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Click="OnBrowse" />
+      <TextBox Text="{Binding Path}" Classes="mono" />
+    </DockPanel>
+
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <CheckBox Content="Lock (never prune, e.g. on a removable drive)" IsChecked="{Binding Lock}" />
+      <TextBox Text="{Binding LockReason}" Watermark="reason" Width="180" IsVisible="{Binding Lock}" />
+    </StackPanel>
+    <CheckBox Content="Switch GitSplice to the new worktree" IsChecked="{Binding OpenAfterCreate}" />
+
+    <TextBlock Text="{Binding Error}" Foreground="#FF6E6E" TextWrapping="Wrap" IsVisible="{Binding !IsValid}" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="Cancel" IsCancel="True" MinWidth="90" Click="OnCancel" />
+      <Button Content="Create worktree" Classes="accent" IsDefault="True" MinWidth="130" IsEnabled="{Binding IsValid}" Click="OnOk" />
+    </StackPanel>
+  </StackPanel>
+</Window>

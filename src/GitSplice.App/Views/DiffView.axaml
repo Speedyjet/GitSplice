@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GitSplice.App.ViewModels"
+             x:Class="GitSplice.App.Views.DiffView"
+             x:DataType="vm:DiffViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="6,3" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="4">
+          <Button Classes="tool" Content="Stage lines" IsVisible="{Binding CanStage}"
+                  Command="{Binding $parent[Window].DataContext.StageLinesCommand}"
+                  ToolTip.Tip="Stage the selected lines (or the hunk whose header is selected). Shortcut: S" />
+          <Button Classes="tool" Content="Unstage lines" IsVisible="{Binding CanUnstage}"
+                  Command="{Binding $parent[Window].DataContext.UnstageLinesCommand}"
+                  ToolTip.Tip="Remove the selected lines from the index. Shortcut: U" />
+          <Button Classes="tool" Content="Discard lines" IsVisible="{Binding CanDiscard}"
+                  Command="{Binding $parent[Window].DataContext.DiscardLinesCommand}"
+                  ToolTip.Tip="Revert the selected lines in the working tree" />
+        </StackPanel>
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </Border>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
+               Margin="10" Classes="dim" />
+    <ListBox x:Name="Lines" ItemsSource="{Binding Lines}" SelectionMode="Multiple" Classes="rows" Background="Transparent">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DiffLineViewModel">
+          <Grid ColumnDefinitions="44,44,16,*" Background="{Binding Background}" Height="18">
+            <TextBlock Grid.Column="0" Text="{Binding OldNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding NewNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Marker}" Classes="mono" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding Text}" Classes="mono" Opacity="{Binding TextOpacity}" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

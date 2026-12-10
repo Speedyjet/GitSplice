@@ -1,0 +1,501 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        xmlns:c="using:GitSplice.App.Controls"
+        xmlns:v="using:GitSplice.App.Views"
+        x:Class="GitSplice.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="{Binding Title}"
+        Width="1400" Height="880" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="F5" Command="{Binding RefreshAllCommand}" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding FetchCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+P" Command="{Binding PushCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding PullCommand}" />
+    <KeyBinding Gesture="Ctrl+Shift+W" Command="{Binding AddWorktreeCommand}" />
+  </Window.KeyBindings>
+
+  <DockPanel>
+    <!-- Menu -->
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Open repository / worktree…" Command="{Binding OpenCommand}" InputGesture="Ctrl+O" />
+        <MenuItem Header="_Clone…" Command="{Binding CloneCommand}" />
+        <MenuItem Header="_Init new repository…" Command="{Binding InitCommand}" />
+        <Separator />
+        <MenuItem Header="_Settings…" Command="{Binding SettingsCommand}" />
+        <MenuItem Header="Toggle dark/light theme" Command="{Binding ToggleThemeCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Repository" IsEnabled="{Binding HasRepo}">
+        <MenuItem Header="_Refresh" Command="{Binding RefreshAllCommand}" InputGesture="F5" />
+        <MenuItem Header="_Fetch all" Command="{Binding FetchCommand}" InputGesture="Ctrl+Shift+F" />
+        <MenuItem Header="_Pull" Command="{Binding PullCommand}" InputGesture="Ctrl+Shift+L" />
+        <MenuItem Header="P_ush" Command="{Binding PushCommand}" InputGesture="Ctrl+Shift+P" />
+        <Separator />
+        <MenuItem Header="_Stash changes…" Command="{Binding StashCommand}" />
+        <MenuItem Header="Add remote…" Command="{Binding AddRemoteCommand}" />
+        <Separator />
+        <MenuItem Header="Open folder" Command="{Binding OpenInExplorerCommand}" />
+        <MenuItem Header="Open terminal here" Command="{Binding OpenTerminalCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Branch" IsEnabled="{Binding HasRepo}">
+        <MenuItem Header="_New branch…" Command="{Binding NewBranchCommand}" />
+        <MenuItem Header="_Rebase…" Command="{Binding RebaseDialogCommand}" />
+        <MenuItem Header="_Squash selected commits…" Command="{Binding SquashSelectedCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Worktree" IsEnabled="{Binding HasRepo}">
+        <MenuItem Header="_Add worktree…" Command="{Binding AddWorktreeCommand}" InputGesture="Ctrl+Shift+W" />
+        <MenuItem Header="_Prune stale worktrees…" Command="{Binding PruneWorktreesCommand}" />
+        <MenuItem Header="R_epair worktree links" Command="{Binding RepairWorktreesCommand}" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="4,3">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+          <Button Classes="tool" Content="📂 Open" Command="{Binding OpenCommand}" ToolTip.Tip="Open repository or worktree (Ctrl+O)" />
+          <Button Classes="tool" Content="⟳ Refresh" Command="{Binding RefreshAllCommand}" IsEnabled="{Binding HasRepo}" />
+          <Separator Width="1" Margin="4,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Classes="tool" Content="⇣ Fetch" Command="{Binding FetchCommand}" IsEnabled="{Binding HasRepo}" />
+          <Button Classes="tool" Content="⤓ Pull" Command="{Binding PullCommand}" IsEnabled="{Binding HasRepo}" />
+          <Button Classes="tool" Content="⤒ Push" Command="{Binding PushCommand}" IsEnabled="{Binding HasRepo}" />
+          <Separator Width="1" Margin="4,2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+          <Button Classes="tool" Content="⑂ Branch" Command="{Binding NewBranchCommand}" IsEnabled="{Binding HasRepo}" />
+          <Button Classes="tool" Content="⇅ Rebase…" Command="{Binding RebaseDialogCommand}" IsEnabled="{Binding HasRepo}"
+                  ToolTip.Tip="Rebase the current branch (interactive or plain)" />
+          <Button Classes="tool" Content="⎇ Worktree +" Command="{Binding AddWorktreeCommand}" IsEnabled="{Binding HasRepo}"
+                  ToolTip.Tip="Add a new worktree (Ctrl+Shift+W)" />
+          <Button Classes="tool" Content="▣ Stash" Command="{Binding StashCommand}" IsEnabled="{Binding HasRepo}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+          <TextBlock Text="{Binding HeadText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,0" />
+        </StackPanel>
+        <Panel />
+      </DockPanel>
+    </Border>
+
+    <!-- In-progress operation banner -->
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsOperationInProgress}" Background="#55B08900" Padding="10,6">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="6">
+          <Button Content="Edit steps…" Command="{Binding EditTodoCommand}" IsVisible="{Binding CanEditTodo}" />
+          <Button Content="Skip commit" Command="{Binding SkipOperationCommand}" IsVisible="{Binding CanSkip}" />
+          <Button Content="Abort" Command="{Binding AbortOperationCommand}" />
+          <Button Content="Continue ▶" Classes="accent" Command="{Binding ContinueOperationCommand}" />
+        </StackPanel>
+        <TextBlock Text="{Binding OperationText}" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
+      </DockPanel>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" Padding="8,2">
+      <DockPanel>
+        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="120" Height="4" />
+        <TextBlock Text="{Binding StatusText}" FontSize="12" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- Main area -->
+    <Grid ColumnDefinitions="280,4,*">
+
+      <!-- Sidebar -->
+      <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="4">
+
+          <Expander IsExpanded="True">
+            <Expander.Header>
+              <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="2">
+                  <Button Classes="tool" Content="+" Padding="6,0" Command="{Binding AddWorktreeCommand}" ToolTip.Tip="Add worktree" />
+                  <Button Classes="tool" Content="⌫" Padding="6,0" Command="{Binding PruneWorktreesCommand}" ToolTip.Tip="Prune stale worktrees" />
+                </StackPanel>
+                <TextBlock Classes="header" Text="WORKTREES" VerticalAlignment="Center" />
+              </DockPanel>
+            </Expander.Header>
+            <ListBox x:Name="WorktreeList" Classes="compact" ItemsSource="{Binding Worktrees}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:WorktreeItemViewModel">
+                  <Grid ColumnDefinitions="14,*" ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Switch to this worktree" Command="{Binding Owner.SwitchWorktreeCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Open folder" Command="{Binding Owner.OpenWorktreeFolderCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Open terminal here" Command="{Binding Owner.OpenWorktreeTerminalCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Lock / unlock…" Command="{Binding Owner.LockWorktreeCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Move…" Command="{Binding Owner.MoveWorktreeCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Remove…" Command="{Binding Owner.RemoveWorktreeCommand}" CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
+                    <TextBlock Text="{Binding Marker}" FontSize="10" VerticalAlignment="Center" Foreground="#4FC1FF" />
+                    <StackPanel Grid.Column="1">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding LockMark}" FontSize="11" />
+                        <TextBlock Text="{Binding Name}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Foreground="{Binding StatusBrush}" FontSize="11" Margin="6,0,0,0" />
+                        <TextBlock Text="{Binding Head}" Classes="dim" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="True">
+            <Expander.Header>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="tool" Content="+" Padding="6,0" Command="{Binding NewBranchCommand}" ToolTip.Tip="New branch" />
+                <TextBlock Classes="header" Text="BRANCHES" VerticalAlignment="Center" />
+              </DockPanel>
+            </Expander.Header>
+            <ListBox x:Name="LocalBranchList" Classes="compact" ItemsSource="{Binding LocalBranches}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:BranchItemViewModel">
+                  <DockPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                    <DockPanel.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Check out" Command="{Binding Owner.CheckoutBranchCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Open in new worktree…" Command="{Binding Owner.AddWorktreeFromBranchCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Merge into current branch…" Command="{Binding Owner.MergeIntoCurrentCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Rebase current branch onto this…" Command="{Binding Owner.RebaseOntoCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Interactive rebase current branch onto this…" Command="{Binding Owner.InteractiveRebaseOntoCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="New branch from here…" Command="{Binding Owner.NewBranchFromCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Push" Command="{Binding Owner.PushBranchItemCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Set upstream…" Command="{Binding Owner.SetUpstreamCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Rename…" Command="{Binding Owner.RenameBranchCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Delete…" Command="{Binding Owner.DeleteBranchCommand}" CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </DockPanel.ContextMenu>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Tracking}" Classes="dim" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding WorktreeMark}" Foreground="#C586C0" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Prefix}" Foreground="#89D185" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="False">
+            <Expander.Header>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="tool" Content="+" Padding="6,0" Command="{Binding AddRemoteCommand}" ToolTip.Tip="Add remote" />
+                <TextBlock Classes="header" Text="REMOTE BRANCHES" VerticalAlignment="Center" />
+              </DockPanel>
+            </Expander.Header>
+            <ListBox x:Name="RemoteBranchList" Classes="compact" ItemsSource="{Binding RemoteBranches}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:BranchItemViewModel">
+                  <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding ToolTip}" TextTrimming="CharacterEllipsis">
+                    <TextBlock.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Check out as local branch" Command="{Binding Owner.CheckoutBranchCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Open in new worktree…" Command="{Binding Owner.AddWorktreeFromBranchCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Merge into current branch…" Command="{Binding Owner.MergeIntoCurrentCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Rebase current branch onto this…" Command="{Binding Owner.RebaseOntoCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Interactive rebase current branch onto this…" Command="{Binding Owner.InteractiveRebaseOntoCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Delete on remote…" Command="{Binding Owner.DeleteBranchCommand}" CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </TextBlock.ContextMenu>
+                  </TextBlock>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="False">
+            <Expander.Header>
+              <TextBlock Classes="header" Text="TAGS" />
+            </Expander.Header>
+            <ListBox Classes="compact" ItemsSource="{Binding Tags}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:BranchItemViewModel">
+                  <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding ToolTip}">
+                    <TextBlock.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Check out (detached)" Command="{Binding Owner.CheckoutBranchCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Push tag" Command="{Binding Owner.PushBranchItemCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Delete…" Command="{Binding Owner.DeleteBranchCommand}" CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </TextBlock.ContextMenu>
+                  </TextBlock>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="False">
+            <Expander.Header>
+              <TextBlock Classes="header" Text="STASHES" />
+            </Expander.Header>
+            <ListBox Classes="compact" ItemsSource="{Binding Stashes}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:StashItemViewModel">
+                  <StackPanel Background="Transparent">
+                    <StackPanel.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Apply" Command="{Binding Owner.StashApplyCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Pop (apply and drop)" Command="{Binding Owner.StashPopCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Create branch from stash…" Command="{Binding Owner.StashBranchCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Drop…" Command="{Binding Owner.StashDropCommand}" CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </StackPanel.ContextMenu>
+                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Date}" Classes="dim" FontSize="11" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="False">
+            <Expander.Header>
+              <TextBlock Classes="header" Text="RECENT REPOSITORIES" />
+            </Expander.Header>
+            <ListBox x:Name="RecentList" Classes="compact" ItemsSource="{Binding RecentRepositories}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Text="{Binding}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+      <!-- Right side -->
+      <Grid Grid.Column="2" RowDefinitions="*,4,380,4,110">
+
+        <!-- History -->
+        <DockPanel Grid.Row="0">
+          <DockPanel DockPanel.Dock="Top" Margin="4,4,4,2">
+            <TextBlock DockPanel.Dock="Left" Classes="header" Text="HISTORY" VerticalAlignment="Center" Margin="2,0,10,0" />
+            <TextBlock DockPanel.Dock="Right" Classes="dim" FontSize="11" VerticalAlignment="Center" Margin="8,0,2,0"
+                       Text="Right-click a commit for rebase actions · Ctrl+click to multi-select" />
+            <TextBox Text="{Binding SearchText}" Watermark="Search commit messages…" MaxWidth="360" HorizontalAlignment="Left" />
+          </DockPanel>
+          <ListBox x:Name="CommitList" Classes="rows" ItemsSource="{Binding Commits}" SelectedItem="{Binding SelectedCommit}"
+                   SelectionMode="Multiple" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CommitRowViewModel">
+                <Grid ColumnDefinitions="Auto,*,160,125,78" Height="24" Background="Transparent" ToolTip.Tip="{Binding ToolTip}">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Interactive rebase from here…" Command="{Binding Owner.InteractiveRebaseFromCommand}" CommandParameter="{Binding}" FontWeight="SemiBold" />
+                      <MenuItem Header="Reword…" Command="{Binding Owner.RewordCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Squash into parent…" Command="{Binding Owner.SquashIntoParentCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Fixup into parent" Command="{Binding Owner.FixupIntoParentCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Squash selected commits…" Command="{Binding Owner.SquashSelectedCommand}" />
+                      <MenuItem Header="Edit (stop here to amend / split)" Command="{Binding Owner.EditCommitCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Move up (later)" Command="{Binding Owner.MoveCommitUpCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Move down (earlier)" Command="{Binding Owner.MoveCommitDownCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Drop…" Command="{Binding Owner.DropCommitCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Create fixup! commit for this (staged changes)…" Command="{Binding Owner.FixupCommitForCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Undo commit (keep changes)" Command="{Binding Owner.UndoCommitCommand}" CommandParameter="{Binding}" />
+                      <Separator />
+                      <MenuItem Header="Rebase current branch onto this…" Command="{Binding Owner.RebaseOntoCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Merge into current branch…" Command="{Binding Owner.MergeIntoCurrentCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Cherry-pick" Command="{Binding Owner.CherryPickCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Revert" Command="{Binding Owner.RevertCommitCommand}" CommandParameter="{Binding}" />
+                      <Separator />
+                      <MenuItem Header="Check out (detached)" Command="{Binding Owner.CheckoutCommitCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="New branch here…" Command="{Binding Owner.BranchHereCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="New worktree here…" Command="{Binding Owner.AddWorktreeFromCommitCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Tag here…" Command="{Binding Owner.TagHereCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Reset current branch to here">
+                        <MenuItem Header="Soft (keep changes staged)" Command="{Binding Owner.ResetSoftCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Mixed (keep changes unstaged)" Command="{Binding Owner.ResetMixedCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Hard (discard changes)…" Command="{Binding Owner.ResetHardCommand}" CommandParameter="{Binding}" />
+                      </MenuItem>
+                      <Separator />
+                      <MenuItem Header="Copy SHA" Command="{Binding Owner.CopyShaCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Copy message" Command="{Binding Owner.CopyMessageCommand}" CommandParameter="{Binding}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                  <c:GraphCell Grid.Column="0" Row="{Binding Graph}" IsHead="{Binding IsHead}" Width="{Binding GraphWidth}" Height="24" />
+                  <DockPanel Grid.Column="1" Margin="2,0,6,0">
+                    <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Badges}" VerticalAlignment="Center">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RefBadge">
+                          <Border Classes="badge" Background="{Binding Background}" ToolTip.Tip="{Binding ToolTip}">
+                            <TextBlock Text="{Binding Text}" FontSize="11" Foreground="White" FontWeight="{Binding Weight}" />
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding Subject}" FontWeight="{Binding SubjectWeight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Author}" Classes="dim" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="3" Text="{Binding Date}" Classes="dim" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="4" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <!-- Changes / Commit details -->
+        <TabControl Grid.Row="2" SelectedIndex="{Binding BottomTabIndex}" Padding="0">
+          <TabItem Header="{Binding ChangesHeader}" FontSize="14">
+            <Grid ColumnDefinitions="340,4,*">
+              <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*,Auto,*,Auto">
+                <!-- Conflicts -->
+                <StackPanel Grid.Row="0" IsVisible="{Binding HasConflicts}" Margin="4,2">
+                  <TextBlock Classes="header" Text="CONFLICTS — double-click to resolve" Foreground="#FF5252" />
+                  <ListBox x:Name="ConflictList" Classes="compact" ItemsSource="{Binding ConflictFiles}" MaxHeight="120">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FileItemViewModel">
+                        <DockPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                          <DockPanel.ContextMenu>
+                            <ContextMenu>
+                              <MenuItem Header="Resolve…" Command="{Binding Owner.ResolveConflictCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Take ours (whole file)" Command="{Binding Owner.TakeOursCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Take theirs (whole file)" Command="{Binding Owner.TakeTheirsCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Open external merge tool" Command="{Binding Owner.ExternalMergeToolCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Mark resolved" Command="{Binding Owner.MarkResolvedCommand}" CommandParameter="{Binding}" />
+                            </ContextMenu>
+                          </DockPanel.ContextMenu>
+                          <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
+                          <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+
+                <!-- Unstaged -->
+                <DockPanel Grid.Row="1" Margin="4,4,4,0">
+                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="2">
+                    <Button Classes="tool" Content="Stage" Command="{Binding StageSelectedCommand}" ToolTip.Tip="Stage selected files" />
+                    <Button Classes="tool" Content="All" Command="{Binding StageAllCommand}" ToolTip.Tip="Stage everything" />
+                    <Button Classes="tool" Content="Discard" Command="{Binding DiscardSelectedCommand}" ToolTip.Tip="Discard changes in selected files" />
+                  </StackPanel>
+                  <TextBlock Classes="header" Text="UNSTAGED" VerticalAlignment="Center" />
+                </DockPanel>
+                <ListBox x:Name="UnstagedList" Grid.Row="2" Classes="compact" ItemsSource="{Binding UnstagedFiles}" SelectionMode="Multiple">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FileItemViewModel">
+                      <DockPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                        <DockPanel.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Stage" Command="{Binding Owner.StageFileCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="Discard changes…" Command="{Binding Owner.DiscardSelectedCommand}" />
+                            <MenuItem Header="Open file" Command="{Binding Owner.OpenFileCommand}" CommandParameter="{Binding}" />
+                          </ContextMenu>
+                        </DockPanel.ContextMenu>
+                        <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Directory}" Classes="dim" FontSize="11" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Staged -->
+                <DockPanel Grid.Row="3" Margin="4,4,4,0">
+                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="2">
+                    <Button Classes="tool" Content="Unstage" Command="{Binding UnstageSelectedCommand}" />
+                    <Button Classes="tool" Content="All" Command="{Binding UnstageAllCommand}" />
+                  </StackPanel>
+                  <TextBlock Classes="header" Text="STAGED" VerticalAlignment="Center" />
+                </DockPanel>
+                <ListBox x:Name="StagedList" Grid.Row="4" Classes="compact" ItemsSource="{Binding StagedFiles}" SelectionMode="Multiple">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FileItemViewModel">
+                      <DockPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                        <DockPanel.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Unstage" Command="{Binding Owner.UnstageFileCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="Open file" Command="{Binding Owner.OpenFileCommand}" CommandParameter="{Binding}" />
+                          </ContextMenu>
+                        </DockPanel.ContextMenu>
+                        <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Directory}" Classes="dim" FontSize="11" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Commit box -->
+                <StackPanel Grid.Row="5" Margin="4" Spacing="4">
+                  <TextBox x:Name="CommitMessageBox" Text="{Binding CommitMessage}" AcceptsReturn="True" TextWrapping="Wrap" Height="78"
+                           Watermark="Commit message (Ctrl+Enter to commit)" Classes="mono" />
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Commit" Classes="accent" Command="{Binding CommitCommand}" MinWidth="90" />
+                    <CheckBox Content="Amend last commit" IsChecked="{Binding Amend}" />
+                  </DockPanel>
+                </StackPanel>
+              </Grid>
+
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+              <v:DiffView Grid.Column="2" DataContext="{Binding Diff}" />
+            </Grid>
+          </TabItem>
+
+          <TabItem Header="Commit" FontSize="14">
+            <Grid ColumnDefinitions="340,4,*">
+              <Grid Grid.Column="0" RowDefinitions="*,4,*">
+                <ScrollViewer Grid.Row="0">
+                  <SelectableTextBlock Text="{Binding DetailsText}" TextWrapping="Wrap" Margin="6" Classes="mono" FontSize="12" />
+                </ScrollViewer>
+                <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
+                <ListBox Grid.Row="2" Classes="compact" ItemsSource="{Binding CommitFiles}" SelectedItem="{Binding SelectedCommitFile}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FileItemViewModel">
+                      <DockPanel ToolTip.Tip="{Binding ToolTip}">
+                        <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Directory}" Classes="dim" FontSize="11" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+              <v:DiffView Grid.Column="2" DataContext="{Binding Diff}" />
+            </Grid>
+          </TabItem>
+        </TabControl>
+
+        <GridSplitter Grid.Row="3" ResizeDirection="Rows" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+
+        <!-- Output / git console -->
+        <DockPanel Grid.Row="4">
+          <DockPanel DockPanel.Dock="Bottom" Margin="4,2">
+            <Button DockPanel.Dock="Right" Classes="tool" Content="Clear" Command="{Binding ClearOutputCommand}" />
+            <TextBlock DockPanel.Dock="Left" Text="$ git" Classes="mono" VerticalAlignment="Center" Margin="2,0,6,0" />
+            <TextBox x:Name="CommandBox" Text="{Binding CommandText}" Classes="mono" Watermark="run any git command, e.g. log --oneline -5   (Enter)" />
+          </DockPanel>
+          <ListBox x:Name="OutputList" Classes="compact" ItemsSource="{Binding OutputLines}" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <SelectableTextBlock Text="{Binding}" Classes="mono" FontSize="11" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

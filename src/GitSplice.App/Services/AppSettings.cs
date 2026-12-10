@@ -1,0 +1,56 @@
+using System.Text.Json;
+
+namespace GitSplice.App.Services;
+
+public sealed class AppSettings
+{
+    public List<string> RecentRepositories { get; set; } = new();
+    public string? LastRepository { get; set; }
+    public string? GitPath { get; set; }
+    public bool PullRebase { get; set; } = true;
+    public bool DarkTheme { get; set; } = true;
+    public bool RebaseAutostash { get; set; } = true;
+    public bool RebaseUpdateRefs { get; set; } = true;
+    public int LogLimit { get; set; } = 3000;
+    public double WindowWidth { get; set; } = 1400;
+    public double WindowHeight { get; set; } = 880;
+
+    private static string FilePath
+    {
+        get
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GitSplice");
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, "settings.json");
+        }
+    }
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+        }
+        catch { }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    public void AddRecent(string path)
+    {
+        RecentRepositories.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentRepositories.Insert(0, path);
+        if (RecentRepositories.Count > 15) RecentRepositories.RemoveRange(15, RecentRepositories.Count - 15);
+        LastRepository = path;
+        Save();
+    }
+}

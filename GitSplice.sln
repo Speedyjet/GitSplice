@@ -11,6 +11,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{E683CEF8
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitSplice.Core.Tests", "tests\GitSplice.Core.Tests\GitSplice.Core.Tests.csproj", "{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitSplice.App", "src\GitSplice.App\GitSplice.App.csproj", "{8C46B0F4-5D83-4DB2-A234-268002869B34}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +30,14 @@ Global
 		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8C46B0F4-5D83-4DB2-A234-268002869B34}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8C46B0F4-5D83-4DB2-A234-268002869B34}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8C46B0F4-5D83-4DB2-A234-268002869B34}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8C46B0F4-5D83-4DB2-A234-268002869B34}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{BFBFEF26-312B-4261-ADBF-073320008121} = {DA0B655F-608F-47E1-AE3E-A737A5B20338}
 		{4F7AF5C6-BCF1-49A9-B1B8-CF3A9BFE057C} = {E683CEF8-8CB6-4FBD-9690-FC253082C989}
+		{8C46B0F4-5D83-4DB2-A234-268002869B34} = {DA0B655F-608F-47E1-AE3E-A737A5B20338}
 	EndGlobalSection
 EndGlobal

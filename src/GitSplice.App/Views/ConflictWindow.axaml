@@ -1,0 +1,87 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        x:Class="GitSplice.App.Views.ConflictWindow"
+        x:DataType="vm:ConflictViewModel"
+        Title="{Binding FilePath, StringFormat='Resolve conflict — {0}'}"
+        Width="1180" Height="760" MinWidth="800" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,8">
+      <TextBlock Text="{Binding FilePath}" FontSize="17" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Kind, StringFormat='Conflict type: {0}'}" Classes="dim" />
+      <TextBlock Text="{Binding Info}" />
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="8">
+        <Button Content="Cancel" IsCancel="True" MinWidth="90" Click="OnCancel" />
+        <Button Content="Save &amp; mark resolved" Classes="accent" MinWidth="170" IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Command="{Binding KeepWholeOursCommand}">
+          <TextBlock Text="{Binding OursLabel, StringFormat='Keep whole file: {0}'}" />
+        </Button>
+        <Button Command="{Binding KeepWholeTheirsCommand}">
+          <TextBlock Text="{Binding TheirsLabel, StringFormat='Keep whole file: {0}'}" />
+        </Button>
+        <Button Content="External merge tool" Command="{Binding MergeToolCommand}" />
+      </StackPanel>
+    </DockPanel>
+
+    <Grid RowDefinitions="*,6,*" IsVisible="{Binding HasTextConflicts}">
+      <DockPanel Grid.Row="0">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+          <TextBlock Text="Conflicting regions" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Classes="tool" Content="All: ours" Command="{Binding AllOursCommand}" />
+          <Button Classes="tool" Content="All: theirs" Command="{Binding AllTheirsCommand}" />
+        </StackPanel>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Blocks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConflictBlockViewModel">
+                <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="4" Padding="8" Margin="0,0,0,8">
+                  <StackPanel Spacing="6">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding ChoiceText}" FontWeight="SemiBold" Foreground="#89D185" />
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <Grid ColumnDefinitions="*,8,*">
+                      <StackPanel Grid.Column="0" Spacing="4">
+                        <TextBlock Text="{Binding $parent[Window].DataContext.OursLabel}" Foreground="#4FC1FF" FontWeight="SemiBold" />
+                        <Border Background="#204FC1FF" Padding="6" CornerRadius="3">
+                          <SelectableTextBlock Text="{Binding Ours}" Classes="mono" TextWrapping="NoWrap" />
+                        </Border>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="{Binding $parent[Window].DataContext.TheirsLabel}" Foreground="#F48771" FontWeight="SemiBold" />
+                        <Border Background="#20F48771" Padding="6" CornerRadius="3">
+                          <SelectableTextBlock Text="{Binding Theirs}" Classes="mono" TextWrapping="NoWrap" />
+                        </Border>
+                      </StackPanel>
+                    </Grid>
+                    <Expander Header="Common ancestor (base)" IsVisible="{Binding HasBase}">
+                      <SelectableTextBlock Text="{Binding Base}" Classes="mono" />
+                    </Expander>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Button Content="Take ours" Command="{Binding TakeOursCommand}" />
+                      <Button Content="Take theirs" Command="{Binding TakeTheirsCommand}" />
+                      <Button Content="Ours, then theirs" Command="{Binding TakeBothCommand}" />
+                      <Button Content="Theirs, then ours" Command="{Binding TakeBothReversedCommand}" />
+                      <Button Content="Base" Command="{Binding TakeBaseCommand}" IsVisible="{Binding HasBase}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="Transparent" />
+      <DockPanel Grid.Row="2">
+        <TextBlock DockPanel.Dock="Top" Text="Result (editable)" FontWeight="SemiBold" Margin="0,0,0,4" />
+        <TextBox Text="{Binding Result}" AcceptsReturn="True" Classes="mono" TextWrapping="NoWrap" />
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>
