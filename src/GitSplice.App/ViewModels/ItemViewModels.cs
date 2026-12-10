@@ -208,7 +208,7 @@ public sealed partial class WorktreeItemViewModel : ObservableObject
 
     [ObservableProperty] private WorktreeStatus? _status;
 
-    public string Name => Info.IsMain ? $"{Info.DisplayName} (main)" : Info.DisplayName;
+    public string Name => Info.IsMain ? $"{Info.DisplayName} (main worktree)" : Info.DisplayName;
     public string Head => Info.HeadDisplay;
     public string Path => Info.Path;
     public FontWeight Weight => Info.IsCurrent ? FontWeight.Bold : FontWeight.Normal;

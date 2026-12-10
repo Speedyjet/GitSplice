@@ -63,7 +63,7 @@
                 <TextBlock Grid.Column="0" Text="⠿" Tag="drag" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center"
                            Cursor="SizeAll" Classes="dim" ToolTip.Tip="Drag to reorder" />
                 <!-- Commit rows -->
-                <ComboBox Grid.Column="1" IsVisible="{Binding IsCommit}" ItemsSource="{Binding $parent[Window].DataContext.Actions}"
+                <ComboBox Grid.Column="1" IsVisible="{Binding IsCommit}" ItemsSource="{Binding Actions}"
                           SelectedItem="{Binding Action}" Width="104" Height="26" Padding="6,0" FontSize="12"
                           BorderBrush="{Binding ActionBrush}" BorderThickness="2" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" IsVisible="{Binding IsCommit}" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" Margin="4,0" />

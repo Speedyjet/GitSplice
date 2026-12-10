@@ -5,7 +5,11 @@
   <Application.Styles>
     <FluentTheme DensityStyle="Compact" />
 
-    <Style Selector="TextBlock.mono, TextBox.mono">
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBox.mono">
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" />
       <Setter Property="FontSize" Value="12" />
     </Style>

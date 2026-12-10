@@ -649,7 +649,7 @@ public sealed partial class MainViewModel
     private static string? RevOf(object? target) => target switch
     {
         CommitRowViewModel c => c.Commit.Sha,
-        BranchItemViewModel b => b.Ref.IsTag ? b.Ref.FullName : b.Name,
+        BranchItemViewModel b => b.IsTag ? b.Ref.FullName : b.Name,
         string s => s,
         _ => null,
     };

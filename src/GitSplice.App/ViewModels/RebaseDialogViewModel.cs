@@ -23,6 +23,8 @@ public sealed partial class RebaseItemViewModel : ObservableObject
         RebaseAction.Pick, RebaseAction.Reword, RebaseAction.Edit, RebaseAction.Squash, RebaseAction.Fixup, RebaseAction.Drop,
     };
 
+    public IReadOnlyList<RebaseAction> Actions => CommitActions;
+
     [ObservableProperty] private RebaseAction _action;
     [ObservableProperty] private string? _newMessage;
     [ObservableProperty] private string? _command;
