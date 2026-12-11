@@ -10,7 +10,11 @@
     <AssemblyName>GitSplice</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <Company>Speedyjet</Company>
+    <Authors>Speedyjet</Authors>
+    <Copyright>© 2026 Speedyjet</Copyright>
+    <ApplicationIcon>Assets\gitsplice.ico</ApplicationIcon>
     <Product>GitSplice</Product>
     <Description>Git client focused on interactive rebase and worktrees</Description>
     <!-- CommunityToolkit generator warnings about field-based [ObservableProperty] are noise here. -->
@@ -23,6 +27,10 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.3" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
   <ItemGroup>
