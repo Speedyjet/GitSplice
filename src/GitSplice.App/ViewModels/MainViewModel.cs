@@ -89,6 +89,16 @@ public sealed partial class MainViewModel : ObservableObject
         _pollTimer.Tick += async (_, _) => await PollAsync();
         _pollTimer.Start();
 
+        DiffSettings.Instance.SideBySide = settings.DiffSideBySide;
+        DiffSettings.Instance.WholeFile = settings.DiffWholeFile;
+        DiffSettings.Instance.PropertyChanged += async (_, e) =>
+        {
+            _settings.DiffSideBySide = DiffSettings.Instance.SideBySide;
+            _settings.DiffWholeFile = DiffSettings.Instance.WholeFile;
+            _settings.Save();
+            if (e.PropertyName == nameof(DiffSettings.WholeFile)) await ReloadDiffAsync();
+        };
+
         _watchDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
         _watchDebounce.Tick += async (_, _) =>
         {
@@ -131,6 +141,7 @@ public sealed partial class MainViewModel : ObservableObject
             IsBusy = false;
             await RefreshAllAsync();
             StatusText = $"Opened {repo.WorkTree}";
+            _ = RefreshPullRequestsAsync();
         }
         catch (Exception ex)
         {
@@ -433,7 +444,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Repo == null || file?.Changed == null || Details == null) return;
         try
         {
-            var d = await Repo.GetCommitFileDiffAsync(Details.Sha, file.Changed, Details.Parents);
+            var d = await Repo.GetCommitFileDiffAsync(Details.Sha, file.Changed, Details.Parents, DiffSettings.Instance.ContextLines);
             Diff = DiffViewModel.Create($"{file.Path} @ {Details.Sha[..8]}", d, DiffSource.Commit, file);
         }
         catch (Exception ex)
@@ -442,12 +453,20 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private async Task ReloadDiffAsync()
+    {
+        var d = Diff;
+        if (d?.File == null) return;
+        if (d.Source == DiffSource.Commit) await ShowCommitFileDiffAsync(d.File);
+        else if (d.Source is DiffSource.Unstaged or DiffSource.Staged) await ShowWorkingDiffAsync(d.File, d.Source == DiffSource.Staged);
+    }
+
     public async Task ShowWorkingDiffAsync(FileItemViewModel file, bool staged, bool keepIfSame = false)
     {
         if (Repo == null || file.Status == null) return;
         try
         {
-            var d = await Repo.GetWorkingDiffAsync(file.Status, staged);
+            var d = await Repo.GetWorkingDiffAsync(file.Status, staged, DiffSettings.Instance.ContextLines);
             var vm = DiffViewModel.Create(file.Path + (staged ? "  (staged)" : "  (working tree)"), d,
                 staged ? DiffSource.Staged : DiffSource.Unstaged, file);
             if (keepIfSame && Diff != null && Diff.Title == vm.Title &&

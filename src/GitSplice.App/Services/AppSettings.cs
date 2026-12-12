@@ -12,6 +12,10 @@ public sealed class AppSettings
     public bool RebaseAutostash { get; set; } = true;
     public bool RebaseUpdateRefs { get; set; } = true;
     public int LogLimit { get; set; } = 3000;
+    public bool DiffSideBySide { get; set; }
+    public bool DiffWholeFile { get; set; }
+    /// <summary>GitHub token, encrypted with Windows DPAPI for the current user (plain base64 elsewhere).</summary>
+    public string? GitHubTokenProtected { get; set; }
     public double WindowWidth { get; set; } = 1400;
     public double WindowHeight { get; set; } = 880;
 

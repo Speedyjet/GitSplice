@@ -72,6 +72,12 @@ public partial class MainWindow : Window
             if (remotes.SelectedItem is BranchItemViewModel b) ScrollToCommit(commits, b.Ref.Sha);
         };
 
+        var prs = this.FindControl<ListBox>("PullRequestList")!;
+        prs.DoubleTapped += (_, _) =>
+        {
+            if (prs.SelectedItem is PullRequestItemViewModel p) Vm?.OpenPullRequestCommand.Execute(p);
+        };
+
         var recent = this.FindControl<ListBox>("RecentList")!;
         recent.DoubleTapped += (_, _) =>
         {

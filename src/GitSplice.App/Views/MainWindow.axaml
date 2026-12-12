@@ -37,6 +37,7 @@
         <MenuItem Header="P_ush" Command="{Binding PushCommand}" InputGesture="Ctrl+Shift+P" />
         <Separator />
         <MenuItem Header="_Stash changes…" Command="{Binding StashCommand}" />
+        <MenuItem Header="Reflog (undo history)…" Command="{Binding ShowReflogCommand}" />
         <MenuItem Header="Add remote…" Command="{Binding AddRemoteCommand}" />
         <Separator />
         <MenuItem Header="Open folder" Command="{Binding OpenInExplorerCommand}" />
@@ -46,6 +47,11 @@
         <MenuItem Header="_New branch…" Command="{Binding NewBranchCommand}" />
         <MenuItem Header="_Rebase…" Command="{Binding RebaseDialogCommand}" />
         <MenuItem Header="_Squash selected commits…" Command="{Binding SquashSelectedCommand}" />
+      </MenuItem>
+      <MenuItem Header="_GitHub" IsEnabled="{Binding HasRepo}">
+        <MenuItem Header="_Create pull request…" Command="{Binding CreatePullRequestCommand}" />
+        <MenuItem Header="_Refresh pull requests" Command="{Binding RefreshPullRequestsCommand}" />
+        <MenuItem Header="_Sign in to GitHub…" Command="{Binding GitHubSignInCommand}" />
       </MenuItem>
       <MenuItem Header="_Worktree" IsEnabled="{Binding HasRepo}">
         <MenuItem Header="_Add worktree…" Command="{Binding AddWorktreeCommand}" InputGesture="Ctrl+Shift+W" />
@@ -71,6 +77,10 @@
           <Button Classes="tool" Content="⎇ Worktree +" Command="{Binding AddWorktreeCommand}" IsEnabled="{Binding HasRepo}"
                   ToolTip.Tip="Add a new worktree (Ctrl+Shift+W)" />
           <Button Classes="tool" Content="▣ Stash" Command="{Binding StashCommand}" IsEnabled="{Binding HasRepo}" />
+          <Button Classes="tool" Content="↶ Reflog" Command="{Binding ShowReflogCommand}" IsEnabled="{Binding HasRepo}"
+                  ToolTip.Tip="Undo history: restore commits lost by reset, rebase or deleted branches" />
+          <Button Classes="tool" Content="⇄ Pull request" Command="{Binding CreatePullRequestCommand}" IsEnabled="{Binding HasGitHub}"
+                  ToolTip.Tip="Create a GitHub pull request for the current branch" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
           <TextBlock Text="{Binding HeadText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,0" />
@@ -147,6 +157,38 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+          </Expander>
+
+          <Expander IsExpanded="True" IsVisible="{Binding HasGitHub}">
+            <Expander.Header>
+              <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="2">
+                  <Button Classes="tool" Content="+" Padding="6,0" Command="{Binding CreatePullRequestCommand}" ToolTip.Tip="Create pull request" />
+                  <Button Classes="tool" Content="⟳" Padding="6,0" Command="{Binding RefreshPullRequestsCommand}" ToolTip.Tip="Refresh" />
+                  <Button Classes="tool" Content="🔑" Padding="6,0" Command="{Binding GitHubSignInCommand}" ToolTip.Tip="Sign in to GitHub" />
+                </StackPanel>
+                <TextBlock Classes="header" Text="PULL REQUESTS" VerticalAlignment="Center" />
+              </DockPanel>
+            </Expander.Header>
+            <StackPanel>
+              <TextBlock Text="{Binding PullRequestStatus}" Classes="dim" FontSize="11" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PullRequestStatus}" Margin="6,0,6,4" />
+              <ListBox x:Name="PullRequestList" Classes="compact" ItemsSource="{Binding PullRequests}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PullRequestItemViewModel">
+                    <StackPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                      <StackPanel.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Open" Command="{Binding Owner.OpenPullRequestCommand}" CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </StackPanel.ContextMenu>
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" Foreground="{Binding StateBrush}" />
+                      <TextBlock Text="{Binding Branches}" Classes="dim" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Meta}" Classes="dim" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
           </Expander>
 
           <Expander IsExpanded="True">
@@ -401,6 +443,7 @@
                           <ContextMenu>
                             <MenuItem Header="Stage" Command="{Binding Owner.StageFileCommand}" CommandParameter="{Binding}" />
                             <MenuItem Header="Discard changes…" Command="{Binding Owner.DiscardSelectedCommand}" />
+                            <MenuItem Header="History / blame…" Command="{Binding Owner.ShowFileHistoryCommand}" CommandParameter="{Binding}" />
                             <MenuItem Header="Open file" Command="{Binding Owner.OpenFileCommand}" CommandParameter="{Binding}" />
                           </ContextMenu>
                         </DockPanel.ContextMenu>
@@ -427,6 +470,7 @@
                         <DockPanel.ContextMenu>
                           <ContextMenu>
                             <MenuItem Header="Unstage" Command="{Binding Owner.UnstageFileCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="History / blame…" Command="{Binding Owner.ShowFileHistoryCommand}" CommandParameter="{Binding}" />
                             <MenuItem Header="Open file" Command="{Binding Owner.OpenFileCommand}" CommandParameter="{Binding}" />
                           </ContextMenu>
                         </DockPanel.ContextMenu>
@@ -464,7 +508,13 @@
                 <ListBox Grid.Row="2" Classes="compact" ItemsSource="{Binding CommitFiles}" SelectedItem="{Binding SelectedCommitFile}">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:FileItemViewModel">
-                      <DockPanel ToolTip.Tip="{Binding ToolTip}">
+                      <DockPanel ToolTip.Tip="{Binding ToolTip}" Background="Transparent">
+                        <DockPanel.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="History / blame…" Command="{Binding Owner.ShowFileHistoryCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="Open file" Command="{Binding Owner.OpenFileCommand}" CommandParameter="{Binding}" />
+                          </ContextMenu>
+                        </DockPanel.ContextMenu>
                         <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Directory}" Classes="dim" FontSize="11" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="150" />
                         <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />

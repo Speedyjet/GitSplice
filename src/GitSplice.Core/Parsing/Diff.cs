@@ -215,28 +215,53 @@ public static class PatchBuilder
 
             var body = new List<string>();
             int oldCount = 0, newCount = 0;
-            bool lastEmitted = false;
-            foreach (var l in hunk.Lines)
+            var lines = hunk.Lines;
+
+            // Emits a line plus its "\ No newline at end of file" marker, if it has one.
+            void Emit(DiffLine l, char marker)
             {
-                bool sel = selected.Contains((hunk.Index, l.LineIndex));
-                switch (l.Kind)
+                body.Add(marker + l.Text);
+                if (marker != '+') oldCount++;
+                if (marker != '-') newCount++;
+                var next = l.LineIndex + 1;
+                if (next < lines.Count && lines[next].Kind == DiffLineKind.NoNewline) body.Add("\\" + lines[next].Text);
+            }
+
+            int i = 0;
+            while (i < lines.Count)
+            {
+                var l = lines[i];
+                if (l.Kind == DiffLineKind.Context) { Emit(l, ' '); i++; continue; }
+                if (l.Kind == DiffLineKind.NoNewline) { i++; continue; }
+
+                // A change block: removed lines followed by added lines. Pair them by position so that
+                // a selected replacement lands where the original line was (not after the whole block).
+                var removed = new List<DiffLine>();
+                var added = new List<DiffLine>();
+                while (i < lines.Count && lines[i].Kind != DiffLineKind.Context)
                 {
-                    case DiffLineKind.Context:
-                        body.Add(" " + l.Text); oldCount++; newCount++; lastEmitted = true;
-                        break;
-                    case DiffLineKind.Added:
-                        if (sel) { body.Add("+" + l.Text); newCount++; lastEmitted = true; }
-                        else if (mode == Mode.Reverse) { body.Add(" " + l.Text); oldCount++; newCount++; lastEmitted = true; }
-                        else lastEmitted = false;
-                        break;
-                    case DiffLineKind.Removed:
-                        if (sel) { body.Add("-" + l.Text); oldCount++; lastEmitted = true; }
-                        else if (mode == Mode.Forward) { body.Add(" " + l.Text); oldCount++; newCount++; lastEmitted = true; }
-                        else lastEmitted = false;
-                        break;
-                    case DiffLineKind.NoNewline:
-                        if (lastEmitted) body.Add("\\" + l.Text);
-                        break;
+                    if (lines[i].Kind == DiffLineKind.Removed)
+                    {
+                        if (added.Count > 0) break; // a new block starts
+                        removed.Add(lines[i]);
+                    }
+                    else if (lines[i].Kind == DiffLineKind.Added) added.Add(lines[i]);
+                    i++;
+                }
+                for (int k = 0; k < Math.Max(removed.Count, added.Count); k++)
+                {
+                    if (k < removed.Count)
+                    {
+                        var r = removed[k];
+                        if (selected.Contains((hunk.Index, r.LineIndex))) Emit(r, '-');
+                        else if (mode == Mode.Forward) Emit(r, ' ');
+                    }
+                    if (k < added.Count)
+                    {
+                        var a = added[k];
+                        if (selected.Contains((hunk.Index, a.LineIndex))) Emit(a, '+');
+                        else if (mode == Mode.Reverse) Emit(a, ' ');
+                    }
                 }
             }
 

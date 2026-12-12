@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        xmlns:v="using:GitSplice.App.Views"
+        x:Class="GitSplice.App.Views.PullRequestWindow"
+        x:DataType="vm:PullRequestViewModel"
+        Title="{Binding Title}" Icon="avares://GitSplice/Assets/gitsplice.ico"
+        Width="1280" Height="820" MinWidth="820" MinHeight="500"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+      <DockPanel>
+        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="100" Height="4" />
+        <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+      </DockPanel>
+      <TextBlock Text="{Binding Summary}" Classes="dim" TextWrapping="Wrap" />
+      <WrapPanel Margin="0,4,0,0">
+        <Button Content="Check out (pr/N)" Command="{Binding CheckoutCommand}" Margin="0,0,6,4" />
+        <Button Content="⎇ Open in new worktree…" Command="{Binding CheckoutInWorktreeCommand}" Margin="0,0,6,4"
+                ToolTip.Tip="Review the PR in its own folder without touching your current work" />
+        <Button Content="Open on GitHub" Command="{Binding OpenInBrowserCommand}" Margin="0,0,16,4" />
+        <ComboBox ItemsSource="{Binding MergeMethods}" SelectedItem="{Binding MergeMethod}" IsVisible="{Binding CanMerge}" Margin="0,0,6,4" Width="110" />
+        <Button Content="Merge on GitHub…" Classes="accent" Command="{Binding MergeCommand}" IsVisible="{Binding CanMerge}" Margin="0,0,6,4" />
+        <Button Content="⟳" Command="{Binding RefreshCommand}" ToolTip.Tip="Reload" Margin="0,0,6,4" />
+      </WrapPanel>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Classes="dim" Margin="0,6,0,0" />
+    <TabControl Padding="0">
+      <TabItem Header="Conversation" FontSize="14">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="4" Padding="10" Margin="0,6" MaxHeight="220">
+            <ScrollViewer>
+              <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+            </ScrollViewer>
+          </Border>
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding Comments}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PrCommentViewModel">
+                  <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="4" Padding="10" Margin="0,0,0,6">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="12" />
+                      <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <DockPanel Grid.Row="2" Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="Comment" Classes="accent" Command="{Binding AddCommentCommand}" VerticalAlignment="Bottom" Margin="6,0,0,0" />
+            <TextBox Text="{Binding NewComment}" AcceptsReturn="True" TextWrapping="Wrap" Height="70" Watermark="Write a comment (Markdown)…" />
+          </DockPanel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Files changed" FontSize="14">
+        <Grid ColumnDefinitions="320,4,*">
+          <ListBox Grid.Column="0" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" Classes="compact">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PrFileViewModel">
+                <DockPanel ToolTip.Tip="{Binding File.FileName}">
+                  <TextBlock Text="{Binding Letter}" Width="16" Foreground="{Binding LetterBrush}" FontWeight="Bold" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Stats}" Classes="dim" FontSize="11" Margin="6,0,0,0" />
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Directory}" Classes="dim" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+          <v:DiffView Grid.Column="2" DataContext="{Binding Diff}" />
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

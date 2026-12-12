@@ -1,0 +1,56 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GitSplice.App.ViewModels"
+        x:Class="GitSplice.App.Views.ReflogWindow"
+        x:DataType="vm:ReflogViewModel"
+        Title="Reflog — undo history" Icon="avares://GitSplice/Assets/gitsplice.ico"
+        Width="1100" Height="680" MinWidth="700" MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+      <TextBlock Text="Reflog" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Classes="dim" TextWrapping="Wrap"
+                 Text="Every position HEAD (or a branch) has been at, newest first. Commits lost by a reset, rebase, amend or deleted branch are still here for about 90 days." />
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+        <TextBlock Text="Show reflog of" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{Binding Refs}" SelectedItem="{Binding RefName}" MinWidth="260" />
+        <CheckBox Content="Only commits that are not on any branch" IsChecked="{Binding OnlyLost}" />
+      </StackPanel>
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="0,8,0,0" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+      <Button Content="Restore as new branch…" Classes="accent" Command="{Binding NewBranchCommand}" />
+      <Button Content="Undo to this point (reset)…" Command="{Binding ResetHereCommand}" />
+      <Button Content="Cherry-pick" Command="{Binding CherryPickCommand}" />
+      <Button Content="Check out (detached)" Command="{Binding CheckoutCommand}" />
+      <Button Content="Show in graph" Command="{Binding ShowInGraphCommand}" />
+    </StackPanel>
+    <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" Classes="rows"
+             BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:ReflogRowViewModel">
+          <Grid ColumnDefinitions="96,150,90,*,130,80" Height="26" Background="Transparent" ToolTip.Tip="{Binding Subject}">
+            <Grid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Restore as new branch…" Command="{Binding $parent[Window].DataContext.NewBranchCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Undo to this point (reset current branch)…" Command="{Binding $parent[Window].DataContext.ResetHereCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Cherry-pick onto current branch" Command="{Binding $parent[Window].DataContext.CherryPickCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Check out (detached)" Command="{Binding $parent[Window].DataContext.CheckoutCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Show in main graph" Command="{Binding $parent[Window].DataContext.ShowInGraphCommand}" CommandParameter="{Binding}" />
+                <MenuItem Header="Copy SHA" Command="{Binding $parent[Window].DataContext.CopyShaCommand}" CommandParameter="{Binding}" />
+              </ContextMenu>
+            </Grid.ContextMenu>
+            <TextBlock Grid.Column="0" Text="{Binding Selector}" Classes="mono dim" VerticalAlignment="Center" Margin="6,0" />
+            <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="dim" FontSize="12" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Kind}" Foreground="{Binding KindBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+              <Run Text="{Binding Action}" /><Run Text="   " /><Run Text="{Binding Subject}" Foreground="Gray" />
+            </TextBlock>
+            <TextBlock Grid.Column="4" Text="{Binding LostMark}" Foreground="#D7BA7D" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="5" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>

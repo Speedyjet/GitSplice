@@ -144,7 +144,7 @@ public sealed partial class MainViewModel
         if (Repo == null || file?.Status == null) return;
         try
         {
-            var d = await Repo.GetWorkingDiffAsync(file.Status, false);
+            var d = await Repo.GetWorkingDiffAsync(file.Status, false, DiffSettings.Instance.ContextLines);
             Diff = DiffViewModel.Create(file.Path + "  (conflict: " + file.Status.ConflictDescription + ")", d, DiffSource.Conflict, file);
         }
         catch { }

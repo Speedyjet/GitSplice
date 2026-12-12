@@ -57,6 +57,40 @@ public static class WorkingTreeTests
     }
 
     [Test]
+    public static async Task StageLines_PairedReplacementKeepsPosition()
+    {
+        using var t = await TempRepo.CreateAsync();
+        await t.CommitFile("e.cs", "physics\nfix\nfriction = 0.82;\ngrip = 1.1;\n", "init");
+        t.Write("e.cs", "physics\nfix\nfriction = 0.85;\ngrip = 1.25;\ndrift = true;\n");
+        var file = (await t.Repo.GetStatusAsync()).Files.Single();
+        var diff = (await t.Repo.GetWorkingDiffAsync(file, false))!;
+        var lines = diff.Hunks[0].Lines;
+        // select only the friction replacement (first removed + first added line)
+        var rem = lines.First(l => l.Kind == DiffLineKind.Removed);
+        var add = lines.First(l => l.Kind == DiffLineKind.Added);
+        await t.Repo.StageLinesAsync(file, diff, new HashSet<(int, int)> { (0, rem.LineIndex), (0, add.LineIndex) });
+        Assert.Equal("physics\nfix\nfriction = 0.85;\ngrip = 1.1;", await t.Git("show", ":e.cs"));
+
+        // now only the grip replacement from the remaining diff
+        file = (await t.Repo.GetStatusAsync()).Files.Single();
+        diff = (await t.Repo.GetWorkingDiffAsync(file, false))!;
+        lines = diff.Hunks[0].Lines;
+        rem = lines.First(l => l.Kind == DiffLineKind.Removed);
+        add = lines.First(l => l.Kind == DiffLineKind.Added);
+        await t.Repo.StageLinesAsync(file, diff, new HashSet<(int, int)> { (0, rem.LineIndex), (0, add.LineIndex) });
+        Assert.Equal("physics\nfix\nfriction = 0.85;\ngrip = 1.25;", await t.Git("show", ":e.cs"));
+
+        // unstage just the friction change again
+        file = (await t.Repo.GetStatusAsync()).Files.Single();
+        var sdiff = (await t.Repo.GetWorkingDiffAsync(file, true))!;
+        lines = sdiff.Hunks[0].Lines;
+        rem = lines.First(l => l.Kind == DiffLineKind.Removed);
+        add = lines.First(l => l.Kind == DiffLineKind.Added);
+        await t.Repo.UnstageLinesAsync(sdiff, new HashSet<(int, int)> { (0, rem.LineIndex), (0, add.LineIndex) });
+        Assert.Equal("physics\nfix\nfriction = 0.82;\ngrip = 1.25;", await t.Git("show", ":e.cs"));
+    }
+
+    [Test]
     public static async Task StageLines_PartOfUntrackedFile()
     {
         using var t = await TempRepo.CreateAsync();

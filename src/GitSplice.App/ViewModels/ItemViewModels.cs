@@ -130,6 +130,19 @@ public sealed class DiffViewModel
     public FileItemViewModel? File { get; init; }
     public List<DiffLineViewModel> Lines { get; } = new();
     public string? Message { get; init; }
+    private List<SideRowViewModel>? _sideRows;
+    /// <summary>Rows for the side-by-side view (built on first use).</summary>
+    public List<SideRowViewModel> SideRows => _sideRows ??= BuildSideRows();
+
+    private List<SideRowViewModel> BuildSideRows()
+    {
+        if (Diff == null) return new();
+        var byLine = Lines.Where(l => l.Line != null).ToDictionary(l => l.Line!);
+        var headers = Lines.Where(l => l.IsHunkHeader).ToDictionary(l => l.Hunk!);
+        return SideBySide.Build(Diff).Select(r => new SideRowViewModel(r,
+            r.IsHunkHeader ? new[] { headers[r.Hunk!] } :
+            new[] { r.Left?.Source, r.Right?.Source }.Where(x => x != null).Distinct().Select(x => byLine[x!]).ToArray())).ToList();
+    }
 
     public bool CanStage => Source == DiffSource.Unstaged && Diff is { IsBinary: false };
     public bool CanUnstage => Source == DiffSource.Staged && Diff is { IsBinary: false };
@@ -153,6 +166,65 @@ public sealed class DiffViewModel
         }
         return vm;
     }
+}
+
+public sealed class SideRowViewModel
+{
+    private static readonly IBrush WordRemoved = Palette.Brush("#70F48771");
+    private static readonly IBrush WordAdded = Palette.Brush("#7089D185");
+    private static readonly IBrush Empty = Palette.Brush("#14808080");
+
+    public SideBySideRow Row { get; }
+    /// <summary>The inline diff lines this row stands for (used for line staging from the side-by-side view).</summary>
+    public IReadOnlyList<DiffLineViewModel> InlineLines { get; }
+
+    public SideRowViewModel(SideBySideRow row, IReadOnlyList<DiffLineViewModel> inline)
+    {
+        Row = row;
+        InlineLines = inline;
+    }
+
+    public bool IsHeader => Row.IsHunkHeader;
+    public bool IsLine => !Row.IsHunkHeader;
+    public string Header => Row.Hunk?.Header ?? "";
+
+    public string LeftNo => Row.Left?.Number?.ToString() ?? "";
+    public string RightNo => Row.Right?.Number?.ToString() ?? "";
+    public string LeftPre => Split(Row.Left).pre;
+    public string LeftMid => Split(Row.Left).mid;
+    public string LeftPost => Split(Row.Left).post;
+    public string RightPre => Split(Row.Right).pre;
+    public string RightMid => Split(Row.Right).mid;
+    public string RightPost => Split(Row.Right).post;
+    public IBrush LeftBg => Bg(Row.Left);
+    public IBrush RightBg => Bg(Row.Right);
+    public IBrush LeftWordBg => WordRemoved;
+    public IBrush RightWordBg => WordAdded;
+
+    private static (string pre, string mid, string post) Split(SideCell? c)
+    {
+        if (c == null) return ("", "", "");
+        if (c.ChangeLength <= 0 || c.Kind == DiffLineKind.Context) return (c.Text, "", "");
+        var start = Math.Min(c.ChangeStart, c.Text.Length);
+        var len = Math.Min(c.ChangeLength, c.Text.Length - start);
+        return (c.Text[..start], c.Text.Substring(start, len), c.Text[(start + len)..]);
+    }
+
+    private static IBrush Bg(SideCell? c) => c == null ? Empty : c.Kind switch
+    {
+        DiffLineKind.Added => Palette.Added,
+        DiffLineKind.Removed => Palette.Removed,
+        _ => Palette.Transparent,
+    };
+}
+
+/// <summary>Diff display preferences shared by every diff view.</summary>
+public sealed partial class DiffSettings : ObservableObject
+{
+    public static DiffSettings Instance { get; } = new();
+    [ObservableProperty] private bool _sideBySide;
+    [ObservableProperty] private bool _wholeFile;
+    public int ContextLines => WholeFile ? 100000 : 3;
 }
 
 public sealed class BranchItemViewModel

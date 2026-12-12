@@ -33,6 +33,21 @@ shows each command that was run.
 - Graph shows `⎇ worktree` badges, including detached HEADs of other worktrees; checking out a branch
   that is busy elsewhere offers to switch to that worktree.
 
+**Diffs, history, recovery**
+- Side-by-side diff with word-level highlighting, or inline; "whole file" mode. Line staging works in both.
+- File history (follows renames) with the diff of each commit, and blame colored by age;
+  "blame the version before this change" to dig further back.
+- Reflog window: every position HEAD or a branch has been at; commits that are no longer on any branch
+  are marked, and can be restored as a branch, cherry-picked, or used to undo a rebase/reset.
+
+**GitHub pull requests**
+- Open PRs in the sidebar; PR window with description, conversation, changed files with diffs.
+- Comment, check out a PR as `pr/<n>` — or straight into a new worktree — and merge
+  (merge / squash / rebase) on GitHub.
+- Create a PR for the current branch (pushes it first if needed; fork-aware).
+- Sign-in reuses your git login from Git Credential Manager, or a personal access token stored encrypted
+  with Windows DPAPI.
+
 **Everyday Git**
 - Commit graph with lanes and ref badges, search, commit details and per-file diffs.
 - Stage / unstage / discard by file, hunk or individual lines; amend; Ctrl+Enter to commit.

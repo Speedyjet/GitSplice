@@ -1,0 +1,9 @@
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml;
+
+namespace GitSplice.App.Views;
+
+public partial class ReflogWindow : Window
+{
+    public ReflogWindow() => AvaloniaXamlLoader.Load(this);
+}

@@ -7,32 +7,69 @@
     <Border DockPanel.Dock="Top" Padding="6,3" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="4">
-          <Button Classes="tool" Content="Stage lines" IsVisible="{Binding CanStage}"
-                  Command="{Binding $parent[Window].DataContext.StageLinesCommand}"
+          <Button x:Name="StageBtn" Classes="tool" Content="Stage lines" IsVisible="{Binding CanStage, FallbackValue=False}"
                   ToolTip.Tip="Stage the selected lines (or the hunk whose header is selected). Shortcut: S" />
-          <Button Classes="tool" Content="Unstage lines" IsVisible="{Binding CanUnstage}"
-                  Command="{Binding $parent[Window].DataContext.UnstageLinesCommand}"
+          <Button x:Name="UnstageBtn" Classes="tool" Content="Unstage lines" IsVisible="{Binding CanUnstage, FallbackValue=False}"
                   ToolTip.Tip="Remove the selected lines from the index. Shortcut: U" />
-          <Button Classes="tool" Content="Discard lines" IsVisible="{Binding CanDiscard}"
-                  Command="{Binding $parent[Window].DataContext.DiscardLinesCommand}"
+          <Button x:Name="DiscardBtn" Classes="tool" Content="Discard lines" IsVisible="{Binding CanDiscard, FallbackValue=False}"
                   ToolTip.Tip="Revert the selected lines in the working tree" />
+          <ToggleButton Classes="tool" Content="⫼ Side by side" Padding="8,2"
+                        IsChecked="{Binding Source={x:Static vm:DiffSettings.Instance}, Path=SideBySide, Mode=TwoWay}"
+                        ToolTip.Tip="Show old and new versions next to each other" />
+          <ToggleButton Classes="tool" Content="≡ Whole file" Padding="8,2"
+                        IsChecked="{Binding Source={x:Static vm:DiffSettings.Instance}, Path=WholeFile, Mode=TwoWay}"
+                        ToolTip.Tip="Show the entire file instead of only the changed regions" />
         </StackPanel>
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       </DockPanel>
     </Border>
     <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                Margin="10" Classes="dim" />
-    <ListBox x:Name="Lines" ItemsSource="{Binding Lines}" SelectionMode="Multiple" Classes="rows" Background="Transparent">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:DiffLineViewModel">
-          <Grid ColumnDefinitions="44,44,16,*" Background="{Binding Background}" Height="18">
-            <TextBlock Grid.Column="0" Text="{Binding OldNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding NewNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding Marker}" Classes="mono" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Text}" Classes="mono" Opacity="{Binding TextOpacity}" VerticalAlignment="Center" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+    <Panel>
+      <ListBox x:Name="Lines" ItemsSource="{Binding Lines}" SelectionMode="Multiple" Classes="rows" Background="Transparent"
+               IsVisible="{Binding Source={x:Static vm:DiffSettings.Instance}, Path=SideBySide, Converter={x:Static BoolConverters.Not}}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:DiffLineViewModel">
+            <Grid ColumnDefinitions="44,44,16,*" Background="{Binding Background}" Height="18">
+              <TextBlock Grid.Column="0" Text="{Binding OldNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding NewNo}" Classes="mono dim" HorizontalAlignment="Right" Margin="0,0,6,0" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Marker}" Classes="mono" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding Text}" Classes="mono" Opacity="{Binding TextOpacity}" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <ListBox x:Name="SideLines" ItemsSource="{Binding SideRows}" SelectionMode="Multiple" Classes="rows" Background="Transparent"
+               IsVisible="{Binding Source={x:Static vm:DiffSettings.Instance}, Path=SideBySide}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SideRowViewModel">
+            <Panel Height="18">
+              <Border IsVisible="{Binding IsHeader}" Background="#204FC1FF">
+                <TextBlock Text="{Binding Header}" Classes="mono dim" VerticalAlignment="Center" Margin="8,0" />
+              </Border>
+              <Grid IsVisible="{Binding IsLine}" ColumnDefinitions="40,*,2,40,*">
+                <Border Grid.Column="0" Background="{Binding LeftBg}">
+                  <TextBlock Text="{Binding LeftNo}" Classes="mono dim" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
+                </Border>
+                <Border Grid.Column="1" Background="{Binding LeftBg}" ClipToBounds="True">
+                  <TextBlock Classes="mono" VerticalAlignment="Center" TextWrapping="NoWrap">
+                    <Run Text="{Binding LeftPre}" /><Run Text="{Binding LeftMid}" Background="{Binding LeftWordBg}" /><Run Text="{Binding LeftPost}" />
+                  </TextBlock>
+                </Border>
+                <Border Grid.Column="2" Background="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+                <Border Grid.Column="3" Background="{Binding RightBg}">
+                  <TextBlock Text="{Binding RightNo}" Classes="mono dim" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
+                </Border>
+                <Border Grid.Column="4" Background="{Binding RightBg}" ClipToBounds="True">
+                  <TextBlock Classes="mono" VerticalAlignment="Center" TextWrapping="NoWrap">
+                    <Run Text="{Binding RightPre}" /><Run Text="{Binding RightMid}" Background="{Binding RightWordBg}" /><Run Text="{Binding RightPost}" />
+                  </TextBlock>
+                </Border>
+              </Grid>
+            </Panel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Panel>
   </DockPanel>
 </UserControl>
