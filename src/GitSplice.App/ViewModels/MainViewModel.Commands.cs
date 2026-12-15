@@ -786,4 +786,20 @@ public sealed partial class MainViewModel
 
     [RelayCommand]
     private void ClearOutput() => OutputLines.Clear();
+
+    [RelayCommand]
+    private void OpenLogFolder() => ErrorLog.OpenFolder();
+
+    [RelayCommand]
+    private async Task AboutAsync()
+    {
+        if (Owner == null) return;
+        var v = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
+        string gitVersion;
+        try { gitVersion = (await _runner.GetVersionAsync()).ToString(); } catch { gitVersion = "not found"; }
+        await Dialogs.ShowMessageAsync(Owner, "About GitSplice",
+            $"GitSplice {v}\nGit client focused on interactive rebase and worktrees.\n\n" +
+            $"git: {_runner.GitExecutable} ({gitVersion})\n.NET: {Environment.Version}\nOS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\n\n" +
+            $"Error log: {ErrorLog.FilePath}\nSource: https://github.com/Speedyjet/GitSplice");
+    }
 }

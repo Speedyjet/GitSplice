@@ -485,6 +485,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task ShowErrorAsync(string title, Exception ex)
     {
         var msg = ex is GitException ge ? $"{ge.Message}\n\n$ {ge.Result.CommandLine}" : ex.Message;
+        if (ex is not GitException) ErrorLog.Write(title, ex); // git failures are already logged with their command
         StatusText = $"{title} failed";
         if (Owner != null) await Dialogs.ShowMessageAsync(Owner, title + " failed", msg, isError: true);
     }

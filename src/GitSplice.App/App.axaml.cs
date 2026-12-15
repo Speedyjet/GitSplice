@@ -24,11 +24,23 @@ public partial class App : Application
             Avalonia.Threading.Dispatcher.UIThread.UnhandledException += async (_, e) =>
             {
                 e.Handled = true;
+                ErrorLog.Write("Unhandled UI exception", e.Exception);
                 vm.StatusText = "Error: " + e.Exception.Message;
                 if (vm.Owner != null)
                     await Dialogs.ShowMessageAsync(vm.Owner, "Unexpected error", e.Exception.ToString(), isError: true);
             };
-            TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                ErrorLog.Write("Unobserved task exception", e.Exception);
+                e.SetObserved();
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                ErrorLog.Write("Fatal exception", e.ExceptionObject?.ToString() ?? "unknown");
+            GitSplice.Core.GitRunner.CommandExecuted += r =>
+            {
+                if (!r.Success && !r.CommandLine.StartsWith("git credential"))
+                    ErrorLog.Write($"git failed (exit {r.ExitCode}) in {r.WorkingDirectory}", $"$ {r.CommandLine}\n{r.Message}");
+            };
             var window = new MainWindow { DataContext = vm };
             vm.Owner = window;
             desktop.MainWindow = window;

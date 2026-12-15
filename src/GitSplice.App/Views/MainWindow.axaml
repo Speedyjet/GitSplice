@@ -58,6 +58,10 @@
         <MenuItem Header="_Prune stale worktrees…" Command="{Binding PruneWorktreesCommand}" />
         <MenuItem Header="R_epair worktree links" Command="{Binding RepairWorktreesCommand}" />
       </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="Open error log folder" Command="{Binding OpenLogFolderCommand}" />
+        <MenuItem Header="_About GitSplice…" Command="{Binding AboutCommand}" />
+      </MenuItem>
     </Menu>
 
     <!-- Toolbar -->
