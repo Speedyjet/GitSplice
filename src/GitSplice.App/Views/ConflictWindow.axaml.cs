@@ -10,6 +10,7 @@ public partial class ConflictWindow : Window
     public ConflictWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
         DataContextChanged += (_, _) =>
         {
             if (DataContext is ConflictViewModel vm)

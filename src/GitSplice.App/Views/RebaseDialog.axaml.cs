@@ -14,6 +14,7 @@ public partial class RebaseDialog : Window
     public RebaseDialog()
     {
         AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
         var list = this.FindControl<ListBox>("PlanList")!;
 
         list.KeyDown += (_, e) =>

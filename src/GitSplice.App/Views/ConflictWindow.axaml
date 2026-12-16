@@ -11,7 +11,7 @@
       <TextBlock Text="{Binding FilePath}" FontSize="17" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Kind, StringFormat='Conflict type: {0}'}" Classes="dim" />
       <TextBlock Text="{Binding Info}" />
-      <Border IsVisible="{Binding HasWarning}" Background="#40F48771" CornerRadius="4" Padding="8,5" Margin="0,4,0,0">
+      <Border IsVisible="{Binding HasWarning}" Background="{DynamicResource GsWarnBg}" CornerRadius="4" Padding="8,5" Margin="0,4,0,0">
         <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" FontWeight="SemiBold" />
       </Border>
     </StackPanel>
@@ -42,19 +42,19 @@
                 <Border BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" CornerRadius="4" Padding="8" Margin="0,0,0,8">
                   <StackPanel Spacing="6">
                     <DockPanel>
-                      <TextBlock DockPanel.Dock="Right" Text="{Binding ChoiceText}" FontWeight="SemiBold" Foreground="#89D185" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding ChoiceText}" FontWeight="SemiBold" Foreground="{DynamicResource GsGreen}" />
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                     </DockPanel>
                     <Grid ColumnDefinitions="*,8,*">
                       <StackPanel Grid.Column="0" Spacing="4">
-                        <TextBlock Text="{Binding $parent[Window].DataContext.OursLabel}" Foreground="#4FC1FF" FontWeight="SemiBold" />
-                        <Border Background="#204FC1FF" Padding="6" CornerRadius="3">
+                        <TextBlock Text="{Binding $parent[Window].DataContext.OursLabel}" Foreground="{DynamicResource GsBlue}" FontWeight="SemiBold" />
+                        <Border Background="{DynamicResource GsOursBg}" Padding="6" CornerRadius="3">
                           <SelectableTextBlock Text="{Binding Ours}" Classes="mono" TextWrapping="NoWrap" />
                         </Border>
                       </StackPanel>
                       <StackPanel Grid.Column="2" Spacing="4">
-                        <TextBlock Text="{Binding $parent[Window].DataContext.TheirsLabel}" Foreground="#F48771" FontWeight="SemiBold" />
-                        <Border Background="#20F48771" Padding="6" CornerRadius="3">
+                        <TextBlock Text="{Binding $parent[Window].DataContext.TheirsLabel}" Foreground="{DynamicResource GsOrange}" FontWeight="SemiBold" />
+                        <Border Background="{DynamicResource GsTheirsBg}" Padding="6" CornerRadius="3">
                           <SelectableTextBlock Text="{Binding Theirs}" Classes="mono" TextWrapping="NoWrap" />
                         </Border>
                       </StackPanel>

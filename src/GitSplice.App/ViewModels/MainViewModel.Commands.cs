@@ -97,24 +97,84 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void ToggleTheme()
+    private async Task ToggleThemeAsync() => await ApplyThemeAsync(!_settings.DarkTheme);
+
+    private async Task ApplyThemeAsync(bool dark)
     {
-        _settings.DarkTheme = !_settings.DarkTheme;
+        _settings.DarkTheme = dark;
         if (Avalonia.Application.Current != null)
-            Avalonia.Application.Current.RequestedThemeVariant = _settings.DarkTheme ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+            Avalonia.Application.Current.RequestedThemeVariant = dark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
         _settings.Save();
+        // Colors of graph lanes, file states and diffs are picked per theme when rows are built.
+        Commits.Clear();
+        UnstagedFiles.Clear();
+        StagedFiles.Clear();
+        await RefreshAllAsync();
+        await ReloadDiffAsync();
     }
+
+    [RelayCommand] private void ZoomIn() { UiScale.ZoomIn(); StatusText = $"Interface size {UiScale.Value:P0}"; }
+    [RelayCommand] private void ZoomOut() { UiScale.ZoomOut(); StatusText = $"Interface size {UiScale.Value:P0}"; }
+    [RelayCommand] private void ZoomReset() { UiScale.Value = 1.0; StatusText = "Interface size 100%"; }
 
     [RelayCommand]
     private async Task SettingsAsync()
     {
         if (Owner == null) return;
+        string? curName = null, curEmail = null;
+        bool repoOverride = false;
+        if (Repo != null)
+        {
+            try { (curName, curEmail, repoOverride) = await Repo.GetIdentityAsync(); } catch { }
+        }
+        else
+        {
+            var n = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.name" }, new GitCallOptions { Quiet = true });
+            var e = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.email" }, new GitCallOptions { Quiet = true });
+            curName = n.Success ? n.StdOut.Trim() : null;
+            curEmail = e.Success ? e.StdOut.Trim() : null;
+        }
+        const string scopeAll = "All repositories (git config --global)";
+        const string scopeRepo = "Only this repository";
+        var name = new Dialogs.Field { Label = "Your name (author of new commits)", Value = curName ?? "", Hint = "Oleh ..." };
+        var email = new Dialogs.Field { Label = "Your e-mail (use your GitHub e-mail or the no-reply one to link commits to your account)", Value = curEmail ?? "", Hint = "you@example.com" };
+        var scope = new Dialogs.Field
+        {
+            Label = "Apply to",
+            Choices = Repo != null ? new[] { scopeAll, scopeRepo } : new[] { scopeAll },
+            Value = repoOverride ? scopeRepo : scopeAll,
+        };
+        var sizes = UiScale.Steps.Select(s => $"{s:P0}".Replace(" ", "")).ToList();
+        var size = new Dialogs.Field { Label = "Interface size (also Ctrl+ / Ctrl- / Ctrl+0)", Choices = sizes, Value = $"{UiScale.Value:P0}".Replace(" ", "") };
+        var theme = new Dialogs.Field { Label = "Theme", Choices = new[] { "Dark", "Light" }, Value = _settings.DarkTheme ? "Dark" : "Light" };
         var git = new Dialogs.Field { Label = "Git executable (empty = auto-detect)", Value = _settings.GitPath ?? "", Hint = _runner.GitExecutable };
         var limit = new Dialogs.Field { Label = "Commits shown in the graph", Value = _settings.LogLimit.ToString() };
         var pull = new Dialogs.Field { Label = "Pull with rebase (instead of merge)", IsCheckbox = true, Checked = _settings.PullRebase };
         var stash = new Dialogs.Field { Label = "Autostash local changes when rebasing", IsCheckbox = true, Checked = _settings.RebaseAutostash };
         var refs = new Dialogs.Field { Label = "Rebase: also move stacked branches (--update-refs)", IsCheckbox = true, Checked = _settings.RebaseUpdateRefs };
-        if (!await Dialogs.FormAsync(Owner, "Settings", null, new[] { git, limit, pull, stash, refs }, "Save")) return;
+        if (!await Dialogs.FormAsync(Owner, "Settings", null, new[] { name, email, scope, size, theme, git, limit, pull, stash, refs }, "Save",
+                () => (name.Value.Trim().Length == 0) == (email.Value.Trim().Length == 0) && (email.Value.Trim().Length == 0 || email.Value.Contains('@')))) return;
+
+        if (name.Value.Trim() != (curName ?? "") || email.Value.Trim() != (curEmail ?? "") || (scope.Value == scopeRepo) != repoOverride)
+        {
+            if (name.Value.Trim().Length > 0)
+            {
+                try
+                {
+                    if (Repo != null) await Repo.SetIdentityAsync(name.Value.Trim(), email.Value.Trim(), scope.Value == scopeRepo);
+                    else
+                    {
+                        await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "user.name", name.Value.Trim() });
+                        await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "user.email", email.Value.Trim() });
+                    }
+                    StatusText = $"Commits will be authored as {name.Value.Trim()} <{email.Value.Trim()}>";
+                }
+                catch (Exception ex) { await ShowErrorAsync("Save name and e-mail", ex); }
+            }
+        }
+        var idx = sizes.IndexOf(size.Value);
+        if (idx >= 0) UiScale.Value = UiScale.Steps[idx];
+        if ((theme.Value == "Dark") != _settings.DarkTheme) await ApplyThemeAsync(theme.Value == "Dark");
         _settings.GitPath = string.IsNullOrWhiteSpace(git.Value) ? null : git.Value.Trim();
         if (int.TryParse(limit.Value, out var l) && l > 0) _settings.LogLimit = l;
         _settings.PullRebase = pull.Checked;

@@ -100,6 +100,30 @@ public sealed partial class Repository
 
     public Task SetConfigAsync(string key, string value) => RunAsync("config", key, value);
 
+    /// <summary>Author identity: the effective values and whether this repository overrides the global ones.</summary>
+    public async Task<(string? Name, string? Email, bool RepoOverride)> GetIdentityAsync()
+    {
+        var name = await GetConfigAsync("user.name").ConfigureAwait(false);
+        var email = await GetConfigAsync("user.email").ConfigureAwait(false);
+        var local = await TryQueryAsync("config", "--local", "--get", "user.name").ConfigureAwait(false);
+        var localMail = await TryQueryAsync("config", "--local", "--get", "user.email").ConfigureAwait(false);
+        return (name, email, local.Success || localMail.Success);
+    }
+
+    /// <summary>Sets user.name/user.email globally (all repositories) or only for this repository.</summary>
+    public async Task SetIdentityAsync(string name, string email, bool thisRepositoryOnly)
+    {
+        var scope = thisRepositoryOnly ? "--local" : "--global";
+        await RunAsync("config", scope, "user.name", name).ConfigureAwait(false);
+        await RunAsync("config", scope, "user.email", email).ConfigureAwait(false);
+        if (!thisRepositoryOnly)
+        {
+            // A repository-level identity would silently win over the new global one.
+            await TryRunAsync("config", "--local", "--unset", "user.name").ConfigureAwait(false);
+            await TryRunAsync("config", "--local", "--unset", "user.email").ConfigureAwait(false);
+        }
+    }
+
     public async Task<string?> ResolveAsync(string rev)
     {
         var r = await TryQueryAsync("rev-parse", "--verify", "--quiet", rev + "^{commit}").ConfigureAwait(false);

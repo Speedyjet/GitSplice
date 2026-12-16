@@ -8,12 +8,31 @@ namespace GitSplice.App.ViewModels;
 
 public static class Palette
 {
-    public static readonly IBrush[] Lanes =
+    private static readonly IBrush[] DarkLanes =
     {
         Brush("#4FC1FF"), Brush("#F48771"), Brush("#89D185"), Brush("#D7BA7D"),
         Brush("#C586C0"), Brush("#4EC9B0"), Brush("#CE9178"), Brush("#9CDCFE"),
     };
+    // Darker, saturated lane colors that stay readable on a white background.
+    private static readonly IBrush[] LightLanes =
+    {
+        Brush("#1565C0"), Brush("#D84315"), Brush("#2E7D32"), Brush("#9A6700"),
+        Brush("#8E24AA"), Brush("#00897B"), Brush("#AD1457"), Brush("#0277BD"),
+    };
 
+    public static bool IsLight => Avalonia.Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light;
+
+    /// <summary>Looks up a theme brush from App.axaml (GsGreen, GsAddedBg, ...).</summary>
+    public static IBrush Res(string key, string fallback)
+    {
+        var app = Avalonia.Application.Current;
+        if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out var v) && v is IBrush b) return b;
+        return Brush(fallback);
+    }
+
+    public static IBrush[] Lanes => IsLight ? LightLanes : DarkLanes;
+
+    // Ref badges: white text on dark backgrounds, readable in both themes.
     public static readonly IBrush LocalBranch = Brush("#2E7D32");
     public static readonly IBrush HeadBranch = Brush("#43A047");
     public static readonly IBrush RemoteBranch = Brush("#37474F");
@@ -21,18 +40,23 @@ public static class Palette
     public static readonly IBrush Worktree = Brush("#6A1B9A");
     public static readonly IBrush Stash = Brush("#5D4037");
     public static readonly IBrush White = Brushes.White;
-
-    public static readonly IBrush Added = Brush("#3089D185");
-    public static readonly IBrush Removed = Brush("#30F48771");
-    public static readonly IBrush HunkHeader = Brush("#204FC1FF");
     public static readonly IBrush Transparent = Brushes.Transparent;
 
-    public static readonly IBrush StatusAdded = Brush("#89D185");
-    public static readonly IBrush StatusModified = Brush("#D7BA7D");
-    public static readonly IBrush StatusDeleted = Brush("#F48771");
-    public static readonly IBrush StatusRenamed = Brush("#4FC1FF");
-    public static readonly IBrush StatusConflict = Brush("#FF5252");
-    public static readonly IBrush StatusUntracked = Brush("#9E9E9E");
+    public static IBrush Added => Res("GsAddedBg", "#3089D185");
+    public static IBrush Removed => Res("GsRemovedBg", "#30F48771");
+    public static IBrush HunkHeader => Res("GsHunkBg", "#204FC1FF");
+    public static IBrush WordAdded => Res("GsWordAdded", "#7089D185");
+    public static IBrush WordRemoved => Res("GsWordRemoved", "#70F48771");
+    public static IBrush EmptyCell => Res("GsEmptyBg", "#14808080");
+
+    public static IBrush StatusAdded => Res("GsGreen", "#89D185");
+    public static IBrush StatusModified => Res("GsYellow", "#D7BA7D");
+    public static IBrush StatusDeleted => Res("GsOrange", "#F48771");
+    public static IBrush StatusRenamed => Res("GsBlue", "#4FC1FF");
+    public static IBrush StatusConflict => Res("GsRed", "#FF5252");
+    public static IBrush StatusUntracked => Res("GsGray", "#9E9E9E");
+    public static IBrush Pink => Res("GsPink", "#C586C0");
+    public static IBrush Teal => Res("GsTeal", "#4EC9B0");
 
     public static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
 }
@@ -170,9 +194,6 @@ public sealed class DiffViewModel
 
 public sealed class SideRowViewModel
 {
-    private static readonly IBrush WordRemoved = Palette.Brush("#70F48771");
-    private static readonly IBrush WordAdded = Palette.Brush("#7089D185");
-    private static readonly IBrush Empty = Palette.Brush("#14808080");
 
     public SideBySideRow Row { get; }
     /// <summary>The inline diff lines this row stands for (used for line staging from the side-by-side view).</summary>
@@ -198,8 +219,8 @@ public sealed class SideRowViewModel
     public string RightPost => Split(Row.Right).post;
     public IBrush LeftBg => Bg(Row.Left);
     public IBrush RightBg => Bg(Row.Right);
-    public IBrush LeftWordBg => WordRemoved;
-    public IBrush RightWordBg => WordAdded;
+    public IBrush LeftWordBg => Palette.WordRemoved;
+    public IBrush RightWordBg => Palette.WordAdded;
 
     private static (string pre, string mid, string post) Split(SideCell? c)
     {
@@ -210,7 +231,7 @@ public sealed class SideRowViewModel
         return (c.Text[..start], c.Text.Substring(start, len), c.Text[(start + len)..]);
     }
 
-    private static IBrush Bg(SideCell? c) => c == null ? Empty : c.Kind switch
+    private static IBrush Bg(SideCell? c) => c == null ? Palette.EmptyCell : c.Kind switch
     {
         DiffLineKind.Added => Palette.Added,
         DiffLineKind.Removed => Palette.Removed,

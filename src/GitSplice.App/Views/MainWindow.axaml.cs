@@ -10,6 +10,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
 
         var commits = this.FindControl<ListBox>("CommitList")!;
         commits.SelectionChanged += (_, _) =>

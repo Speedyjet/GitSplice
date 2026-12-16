@@ -17,6 +17,11 @@
     <KeyBinding Gesture="Ctrl+Shift+P" Command="{Binding PushCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+L" Command="{Binding PullCommand}" />
     <KeyBinding Gesture="Ctrl+Shift+W" Command="{Binding AddWorktreeCommand}" />
+    <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+Add" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="Ctrl+Subtract" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="Ctrl+D0" Command="{Binding ZoomResetCommand}" />
   </Window.KeyBindings>
 
   <DockPanel>
@@ -27,8 +32,11 @@
         <MenuItem Header="_Clone…" Command="{Binding CloneCommand}" />
         <MenuItem Header="_Init new repository…" Command="{Binding InitCommand}" />
         <Separator />
-        <MenuItem Header="_Settings…" Command="{Binding SettingsCommand}" />
+        <MenuItem Header="_Settings… (name, e-mail, size, theme)" Command="{Binding SettingsCommand}" />
         <MenuItem Header="Toggle dark/light theme" Command="{Binding ToggleThemeCommand}" />
+        <MenuItem Header="Larger interface" Command="{Binding ZoomInCommand}" InputGesture="Ctrl+OemPlus" />
+        <MenuItem Header="Smaller interface" Command="{Binding ZoomOutCommand}" InputGesture="Ctrl+OemMinus" />
+        <MenuItem Header="Reset interface size" Command="{Binding ZoomResetCommand}" InputGesture="Ctrl+D0" />
       </MenuItem>
       <MenuItem Header="_Repository" IsEnabled="{Binding HasRepo}">
         <MenuItem Header="_Refresh" Command="{Binding RefreshAllCommand}" InputGesture="F5" />
@@ -94,7 +102,7 @@
     </Border>
 
     <!-- In-progress operation banner -->
-    <Border DockPanel.Dock="Top" IsVisible="{Binding IsOperationInProgress}" Background="#55B08900" Padding="10,6">
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsOperationInProgress}" Background="{DynamicResource GsBannerBg}" Padding="10,6">
       <DockPanel>
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="6">
           <Button Content="Edit steps…" Command="{Binding EditTodoCommand}" IsVisible="{Binding CanEditTodo}" />
@@ -146,7 +154,7 @@
                         <MenuItem Header="Remove…" Command="{Binding Owner.RemoveWorktreeCommand}" CommandParameter="{Binding}" />
                       </ContextMenu>
                     </Grid.ContextMenu>
-                    <TextBlock Text="{Binding Marker}" FontSize="10" VerticalAlignment="Center" Foreground="#4FC1FF" />
+                    <TextBlock Text="{Binding Marker}" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource GsBlue}" />
                     <StackPanel Grid.Column="1">
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding LockMark}" FontSize="11" />
@@ -223,8 +231,8 @@
                       </ContextMenu>
                     </DockPanel.ContextMenu>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Tracking}" Classes="dim" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding WorktreeMark}" Foreground="#C586C0" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Prefix}" Foreground="#89D185" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding WorktreeMark}" Foreground="{DynamicResource GsPink}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Prefix}" Foreground="{DynamicResource GsGreen}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Name}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   </DockPanel>
                 </DataTemplate>
@@ -408,7 +416,7 @@
               <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*,Auto,*,Auto">
                 <!-- Conflicts -->
                 <StackPanel Grid.Row="0" IsVisible="{Binding HasConflicts}" Margin="4,2">
-                  <TextBlock Classes="header" Text="CONFLICTS — double-click to resolve" Foreground="#FF5252" />
+                  <TextBlock Classes="header" Text="CONFLICTS — double-click to resolve" Foreground="{DynamicResource GsRed}" />
                   <ListBox x:Name="ConflictList" Classes="compact" ItemsSource="{Binding ConflictFiles}" MaxHeight="120">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:FileItemViewModel">

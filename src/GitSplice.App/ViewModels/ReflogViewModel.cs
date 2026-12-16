@@ -22,13 +22,13 @@ public sealed class ReflogRowViewModel
 
     public IBrush KindBrush => Entry.Kind switch
     {
-        "commit" => Palette.Brush("#89D185"),
-        "rebase" => Palette.Brush("#C586C0"),
-        "reset" => Palette.Brush("#F48771"),
-        "checkout" => Palette.Brush("#4FC1FF"),
-        "merge" or "pull" => Palette.Brush("#D7BA7D"),
-        "cherry-pick" => Palette.Brush("#4EC9B0"),
-        _ => Palette.Brush("#9E9E9E"),
+        "commit" => Palette.StatusAdded,
+        "rebase" => Palette.Pink,
+        "reset" => Palette.StatusDeleted,
+        "checkout" => Palette.StatusRenamed,
+        "merge" or "pull" => Palette.StatusModified,
+        "cherry-pick" => Palette.Teal,
+        _ => Palette.StatusUntracked,
     };
 }
 

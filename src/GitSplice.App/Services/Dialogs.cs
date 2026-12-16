@@ -53,6 +53,7 @@ public static class Dialogs
             Margin = new Thickness(18),
             Children = { new ScrollViewer { Content = body, MaxHeight = 420 }, ButtonRow(ok) },
         };
+        UiScale.Attach(w);
         await w.ShowDialog(owner);
     }
 
@@ -66,6 +67,7 @@ public static class Dialogs
         ok.Click += (_, _) => { result = true; w.Close(); };
         cancel.Click += (_, _) => w.Close();
         w.Content = new StackPanel { Margin = new Thickness(18), Children = { Text(message), ButtonRow(ok, cancel) } };
+        UiScale.Attach(w);
         await w.ShowDialog(owner);
         return result;
     }
@@ -88,6 +90,7 @@ public static class Dialogs
         buttons.Add(cancel);
         var row = ButtonRow(buttons.ToArray());
         w.Content = new StackPanel { Margin = new Thickness(18), Children = { Text(message), row } };
+        UiScale.Attach(w);
         await w.ShowDialog(owner);
         return result;
     }
@@ -110,6 +113,7 @@ public static class Dialogs
         cancel.Click += (_, _) => w.Close();
         w.Content = new StackPanel { Margin = new Thickness(18), Children = { Text(label), box, ButtonRow(ok, cancel) } };
         w.Opened += (_, _) => { box.Focus(); if (!multiline) box.SelectAll(); };
+        UiScale.Attach(w);
         await w.ShowDialog(owner);
         return result;
     }
@@ -183,6 +187,7 @@ public static class Dialogs
         panel.Children.Add(ButtonRow(okBtn, cancel));
         w.Content = panel;
         w.Opened += (_, _) => first?.Focus();
+        UiScale.Attach(w);
         await w.ShowDialog(owner);
         return ok;
     }

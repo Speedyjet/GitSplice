@@ -54,12 +54,12 @@ public sealed partial class RebaseItemViewModel : ObservableObject
 
     public IBrush ActionBrush => Action switch
     {
-        RebaseAction.Pick => Palette.Brush("#89D185"),
-        RebaseAction.Reword => Palette.Brush("#4FC1FF"),
-        RebaseAction.Edit => Palette.Brush("#D7BA7D"),
-        RebaseAction.Squash or RebaseAction.Fixup => Palette.Brush("#C586C0"),
-        RebaseAction.Drop => Palette.Brush("#F48771"),
-        _ => Palette.Brush("#9E9E9E"),
+        RebaseAction.Pick => Palette.StatusAdded,
+        RebaseAction.Reword => Palette.StatusRenamed,
+        RebaseAction.Edit => Palette.StatusModified,
+        RebaseAction.Squash or RebaseAction.Fixup => Palette.Pink,
+        RebaseAction.Drop => Palette.StatusDeleted,
+        _ => Palette.StatusUntracked,
     };
 
     public double RowOpacity => Action == RebaseAction.Drop ? 0.45 : 1.0;

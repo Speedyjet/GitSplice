@@ -18,7 +18,7 @@ public sealed class PullRequestItemViewModel
     public string Title => $"#{Pr.Number} {Pr.Title}";
     public string Branches => $"{Pr.Head.Label.Split(':').Last()} → {Pr.Base.Ref}";
     public string Meta => $"{Pr.User?.Login} · updated {Pr.UpdatedAt.ToLocalTime():yyyy-MM-dd}{(Pr.Draft ? " · draft" : "")}";
-    public IBrush StateBrush => Pr.Draft ? Palette.Brush("#9E9E9E") : Palette.Brush("#89D185");
+    public IBrush StateBrush => Pr.Draft ? Palette.StatusUntracked : Palette.StatusAdded;
     public string ToolTip => $"{Pr.Title}\n{Pr.Head.Label} → {Pr.Base.Label}\n{Pr.HtmlUrl}";
 }
 

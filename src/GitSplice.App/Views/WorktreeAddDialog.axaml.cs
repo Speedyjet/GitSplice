@@ -8,7 +8,11 @@ namespace GitSplice.App.Views;
 
 public partial class WorktreeAddDialog : Window
 {
-    public WorktreeAddDialog() => AvaloniaXamlLoader.Load(this);
+    public WorktreeAddDialog()
+    {
+        AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
+    }
 
     private WorktreeAddViewModel? Vm => DataContext as WorktreeAddViewModel;
 

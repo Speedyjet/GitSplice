@@ -80,7 +80,7 @@ public sealed class GraphCell : Control
         }
         else if (row.IsMerge)
         {
-            ctx.DrawEllipse(Brushes.Black, new Pen(brush, 2), center, 4, 4);
+            ctx.DrawEllipse(Palette.IsLight ? Brushes.White : Brushes.Black, new Pen(brush, 2), center, 4, 4);
         }
         else
         {

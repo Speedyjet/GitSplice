@@ -2,6 +2,56 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="GitSplice.App.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="GsGreen" Color="#89D185" />
+          <SolidColorBrush x:Key="GsYellow" Color="#D7BA7D" />
+          <SolidColorBrush x:Key="GsPink" Color="#C586C0" />
+          <SolidColorBrush x:Key="GsBlue" Color="#4FC1FF" />
+          <SolidColorBrush x:Key="GsCyan" Color="#9CDCFE" />
+          <SolidColorBrush x:Key="GsTeal" Color="#4EC9B0" />
+          <SolidColorBrush x:Key="GsRed" Color="#FF6E6E" />
+          <SolidColorBrush x:Key="GsOrange" Color="#F48771" />
+          <SolidColorBrush x:Key="GsGray" Color="#9E9E9E" />
+          <SolidColorBrush x:Key="GsBannerBg" Color="#55B08900" />
+          <SolidColorBrush x:Key="GsWarnBg" Color="#40F48771" />
+          <SolidColorBrush x:Key="GsHunkBg" Color="#204FC1FF" />
+          <SolidColorBrush x:Key="GsOursBg" Color="#204FC1FF" />
+          <SolidColorBrush x:Key="GsTheirsBg" Color="#20F48771" />
+          <SolidColorBrush x:Key="GsAddedBg" Color="#3089D185" />
+          <SolidColorBrush x:Key="GsRemovedBg" Color="#30F48771" />
+          <SolidColorBrush x:Key="GsWordAdded" Color="#7089D185" />
+          <SolidColorBrush x:Key="GsWordRemoved" Color="#70F48771" />
+          <SolidColorBrush x:Key="GsEmptyBg" Color="#14808080" />
+          <SolidColorBrush x:Key="GsInputBorder" Color="#7A7A7A" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="GsGreen" Color="#1B7A30" />
+          <SolidColorBrush x:Key="GsYellow" Color="#8A5A00" />
+          <SolidColorBrush x:Key="GsPink" Color="#7B1FA2" />
+          <SolidColorBrush x:Key="GsBlue" Color="#0B5CAD" />
+          <SolidColorBrush x:Key="GsCyan" Color="#00607A" />
+          <SolidColorBrush x:Key="GsTeal" Color="#00695C" />
+          <SolidColorBrush x:Key="GsRed" Color="#C62828" />
+          <SolidColorBrush x:Key="GsOrange" Color="#B3400F" />
+          <SolidColorBrush x:Key="GsGray" Color="#5F5F5F" />
+          <SolidColorBrush x:Key="GsBannerBg" Color="#FFF3C4" />
+          <SolidColorBrush x:Key="GsWarnBg" Color="#FDE0DA" />
+          <SolidColorBrush x:Key="GsHunkBg" Color="#E3EEFA" />
+          <SolidColorBrush x:Key="GsOursBg" Color="#E3EEFA" />
+          <SolidColorBrush x:Key="GsTheirsBg" Color="#FCE8E1" />
+          <SolidColorBrush x:Key="GsAddedBg" Color="#DDF4E0" />
+          <SolidColorBrush x:Key="GsRemovedBg" Color="#FBE1E1" />
+          <SolidColorBrush x:Key="GsWordAdded" Color="#A6E3AE" />
+          <SolidColorBrush x:Key="GsWordRemoved" Color="#F5B5B5" />
+          <SolidColorBrush x:Key="GsEmptyBg" Color="#F2F2F2" />
+          <SolidColorBrush x:Key="GsInputBorder" Color="#8A8A8A" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme DensityStyle="Compact" />
 
@@ -39,6 +89,10 @@
     <Style Selector="ListBox.rows ListBoxItem">
       <Setter Property="Padding" Value="0" />
       <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="BorderBrush" Value="{DynamicResource GsInputBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Expander">
       <Setter Property="HorizontalAlignment" Value="Stretch" />

@@ -44,7 +44,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:SideRowViewModel">
             <Panel Height="18">
-              <Border IsVisible="{Binding IsHeader}" Background="#204FC1FF">
+              <Border IsVisible="{Binding IsHeader}" Background="{DynamicResource GsHunkBg}">
                 <TextBlock Text="{Binding Header}" Classes="mono dim" VerticalAlignment="Center" Margin="8,0" />
               </Border>
               <Grid IsVisible="{Binding IsLine}" ColumnDefinitions="40,*,2,40,*">

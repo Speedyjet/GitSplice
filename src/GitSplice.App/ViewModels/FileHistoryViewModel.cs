@@ -131,12 +131,13 @@ public sealed partial class FileHistoryViewModel : ObservableObject
 
     private static IBrush AgeBrush(BlameLine l, DateTimeOffset min, DateTimeOffset max)
     {
-        if (l.IsUncommitted) return Palette.Brush("#D7BA7D");
+        if (l.IsUncommitted) return Palette.StatusModified;
         double t = max > min ? (l.AuthorTime - min).TotalSeconds / (max - min).TotalSeconds : 1;
-        // Old = dim blue, recent = bright orange.
-        byte r = (byte)(0x3A + t * (0xF4 - 0x3A));
-        byte g = (byte)(0x5A + t * (0x87 - 0x5A));
-        byte b = (byte)(0x8A + t * (0x71 - 0x8A));
+        // Old = muted blue, recent = orange (darker shades in the light theme).
+        var (r0, g0, b0, r1, g1, b1) = Palette.IsLight ? (0x5A, 0x78, 0xA0, 0xC4, 0x4A, 0x10) : (0x3A, 0x5A, 0x8A, 0xF4, 0x87, 0x71);
+        byte r = (byte)(r0 + t * (r1 - r0));
+        byte g = (byte)(g0 + t * (g1 - g0));
+        byte b = (byte)(b0 + t * (b1 - b0));
         return new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(r, g, b));
     }
 

@@ -11,12 +11,12 @@
     <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,8">
       <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Subtitle}" Classes="dim" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding MergeWarning}" IsVisible="{Binding HasMergeWarning}" Foreground="#D7BA7D" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding MergeWarning}" IsVisible="{Binding HasMergeWarning}" Foreground="{DynamicResource GsYellow}" TextWrapping="Wrap" />
     </StackPanel>
 
     <!-- Footer -->
     <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0">
-      <TextBlock Text="{Binding Validation}" Foreground="#FF6E6E" TextWrapping="Wrap" IsVisible="{Binding !IsValid}" />
+      <TextBlock Text="{Binding Validation}" Foreground="{DynamicResource GsRed}" TextWrapping="Wrap" IsVisible="{Binding !IsValid}" />
       <DockPanel>
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="8">
           <Button Content="Cancel" IsCancel="True" MinWidth="90" Click="OnCancel" />
@@ -68,7 +68,7 @@
                           BorderBrush="{Binding ActionBrush}" BorderThickness="2" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" IsVisible="{Binding IsCommit}" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" Margin="4,0" />
                 <DockPanel Grid.Column="3" IsVisible="{Binding IsCommit}" Margin="{Binding Indent}">
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding GroupInfo}" Foreground="#C586C0" FontSize="11" VerticalAlignment="Center" Margin="6,0" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding GroupInfo}" Foreground="{DynamicResource GsPink}" FontSize="11" VerticalAlignment="Center" Margin="6,0" />
                   <TextBlock Text="{Binding DisplaySubject}" TextDecorations="{Binding Strike}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <Border Grid.Column="4" IsVisible="{Binding HasBranches}" Classes="badge" Background="#2E7D32" Margin="4,0,6,0">
@@ -76,7 +76,7 @@
                 </Border>
                 <!-- exec / break / raw steps -->
                 <TextBlock Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding IsStep}" Text="{Binding StepText}" Classes="mono"
-                           Foreground="#9CDCFE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0" />
+                           Foreground="{DynamicResource GsCyan}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0" />
                 <TextBox Grid.Column="3" IsVisible="{Binding IsStep}" Text="{Binding Command}" Classes="mono" Height="26" VerticalAlignment="Center"
                          Watermark="shell command run in the worktree" />
               </Grid>

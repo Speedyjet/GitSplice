@@ -163,6 +163,19 @@ public static class WorkingTreeTests
     }
 
     [Test]
+    public static async Task Identity_RepositoryScope()
+    {
+        using var t = await TempRepo.CreateAsync();
+        await t.Repo.SetIdentityAsync("Oleh K", "oleh@k.dev", thisRepositoryOnly: true);
+        var (name, email, local) = await t.Repo.GetIdentityAsync();
+        Assert.Equal("Oleh K", name);
+        Assert.Equal("oleh@k.dev", email);
+        Assert.True(local);
+        await t.CommitFile("a.txt", "a", "by new identity");
+        Assert.Equal("Oleh K <oleh@k.dev>", await t.Git("log", "-1", "--format=%an <%ae>"));
+    }
+
+    [Test]
     public static async Task Stash_PushAndPop()
     {
         using var t = await TempRepo.CreateAsync();

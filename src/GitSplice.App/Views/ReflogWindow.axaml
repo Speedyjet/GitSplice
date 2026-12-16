@@ -46,7 +46,7 @@
             <TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
               <Run Text="{Binding Action}" /><Run Text="   " /><Run Text="{Binding Subject}" Foreground="Gray" />
             </TextBlock>
-            <TextBlock Grid.Column="4" Text="{Binding LostMark}" Foreground="#D7BA7D" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="{Binding LostMark}" Foreground="{DynamicResource GsYellow}" FontSize="11" VerticalAlignment="Center" />
             <TextBlock Grid.Column="5" Text="{Binding ShortSha}" Classes="mono dim" VerticalAlignment="Center" />
           </Grid>
         </DataTemplate>

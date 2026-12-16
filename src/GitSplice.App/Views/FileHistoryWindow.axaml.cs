@@ -9,6 +9,7 @@ public partial class FileHistoryWindow : Window
     public FileHistoryWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
         var blame = this.FindControl<ListBox>("BlameList")!;
         blame.DoubleTapped += (_, _) =>
         {

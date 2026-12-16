@@ -15,6 +15,8 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         var settings = AppSettings.Load();
+        UiScale.Value = settings.UiScale;
+        UiScale.Changed += () => { settings.UiScale = UiScale.Value; settings.Save(); };
         RequestedThemeVariant = settings.DarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

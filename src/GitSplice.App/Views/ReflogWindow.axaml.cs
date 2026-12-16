@@ -5,5 +5,9 @@ namespace GitSplice.App.Views;
 
 public partial class ReflogWindow : Window
 {
-    public ReflogWindow() => AvaloniaXamlLoader.Load(this);
+    public ReflogWindow()
+    {
+        AvaloniaXamlLoader.Load(this);
+        GitSplice.App.Services.UiScale.Attach(this);
+    }
 }
