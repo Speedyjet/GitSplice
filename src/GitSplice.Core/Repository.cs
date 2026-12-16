@@ -118,6 +118,13 @@ public sealed partial class Repository
         return r.ExitCode == 0;
     }
 
+    /// <summary>Local branches whose history contains the commit.</summary>
+    public async Task<List<string>> GetBranchesContainingAsync(string sha)
+    {
+        var r = await TryQueryAsync("branch", "--contains", sha, "--format=%(refname:short)").ConfigureAwait(false);
+        return r.Success ? r.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
+    }
+
     public async Task<string?> MergeBaseAsync(string a, string b)
     {
         var r = await TryQueryAsync("merge-base", a, b).ConfigureAwait(false);

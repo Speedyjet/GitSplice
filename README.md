@@ -3,7 +3,7 @@
 A desktop Git client in the spirit of SmartGit, built around the two things that are hardest to do
 comfortably on the command line: **interactive rebase** and **worktrees**.
 
-.NET 8 + Avalonia, Windows / Linux / macOS. Every operation runs the real `git` CLI, so hooks,
+.NET 10 + Avalonia, Windows / Linux / macOS. Every operation runs the real `git` CLI, so hooks,
 credential helpers, LFS, signing and your config behave exactly as in a terminal — the bottom panel
 shows each command that was run.
 

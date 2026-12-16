@@ -117,8 +117,50 @@ public sealed partial class MainViewModel
     private async Task InteractiveRebaseFromAsync(CommitRowViewModel? c)
     {
         if (c == null || Repo == null) return;
+        if (!await EnsureOnCurrentBranchAsync(c)) return;
         var baseRev = c.Commit.IsRoot ? null : c.Commit.Parents[0];
         await OpenRebaseDialogAsync(baseRev, $"Interactive rebase: commits from {c.ShortSha} to HEAD");
+    }
+
+    /// <summary>
+    /// History edits only work on the checked-out branch. If the commit is elsewhere, offer to switch
+    /// to a branch that contains it (or to the worktree where that branch is checked out).
+    /// </summary>
+    private async Task<bool> EnsureOnCurrentBranchAsync(CommitRowViewModel c)
+    {
+        if (Repo == null || Owner == null) return false;
+        var head = await Repo.ResolveAsync("HEAD");
+        if (head != null && await Repo.IsAncestorAsync(c.Commit.Sha, head)) return true;
+
+        var branches = await Repo.GetBranchesContainingAsync(c.Commit.Sha);
+        var current = await Repo.GetCurrentBranchAsync() ?? "detached HEAD";
+        if (branches.Count == 0)
+        {
+            await Dialogs.ShowMessageAsync(Owner, "Not on the current branch",
+                $"{c.ShortSha} \"{c.Subject}\" is not part of '{current}', and no local branch contains it.\nCreate a branch at it first (right-click → New branch here).");
+            return false;
+        }
+        // Prefer the branch whose tip is closest to the commit.
+        var rows = Commits.ToList();
+        var target = LocalBranches.Where(b => branches.Contains(b.Name))
+                         // The branch reaching furthest (its tip newest in the graph): stacked branches
+                         // below it are carried along by --update-refs.
+                         .OrderBy(b => rows.FindIndex(x => x.Commit.Sha == b.Ref.Sha) is var i && i >= 0 ? i : int.MaxValue)
+                         .FirstOrDefault()
+                     ?? LocalBranches.FirstOrDefault(b => b.Name == branches[0]);
+        if (target == null) return false;
+        var where = target.Ref.IsCheckedOutElsewhere ? $"switch to the worktree where '{target.Name}' is checked out" : $"check out '{target.Name}'";
+        if (!await Dialogs.ConfirmAsync(Owner, "Not on the current branch",
+                $"{c.ShortSha} \"{c.Subject}\" is not part of '{current}'.\nHistory can only be rewritten on the checked-out branch.\n\n{char.ToUpper(where[0]) + where[1..]} and continue?",
+                "Switch and continue")) return false;
+        if (target.Ref.IsCheckedOutElsewhere)
+        {
+            await OpenRepositoryAsync(target.Ref.WorktreePath!);
+            StatusText = $"Switched to worktree of '{target.Name}'. Right-click the commit again to continue.";
+            return false; // rows belong to the previous repository; let the user pick again
+        }
+        if (!await RunAsync($"Checkout {target.Name}", r => r.CheckoutAsync(target.Name))) return false;
+        return true;
     }
 
     /// <summary>Interactive rebase of the current branch onto a branch/commit.</summary>
@@ -189,6 +231,7 @@ public sealed partial class MainViewModel
     private async Task RewordAsync(CommitRowViewModel? c)
     {
         if (c == null || Repo == null || Owner == null) return;
+        if (!await EnsureOnCurrentBranchAsync(c)) return;
         var current = await Repo.GetCommitMessageAsync(c.Commit.Sha);
         var msg = await Dialogs.PromptAsync(Owner, "Reword commit", $"New message for {c.ShortSha}:", current, multiline: true, okText: "Reword");
         if (msg == null || msg.Trim() == current.Trim()) return;
@@ -200,6 +243,7 @@ public sealed partial class MainViewModel
     private async Task SquashIntoParentAsync(CommitRowViewModel? c)
     {
         if (c == null || Repo == null || Owner == null) return;
+        if (!await EnsureOnCurrentBranchAsync(c)) return;
         if (c.Commit.IsRoot || c.Commit.IsMerge) { await Dialogs.ShowMessageAsync(Owner, "Squash", "Root and merge commits cannot be squashed into a parent."); return; }
         var parentMsg = await Repo.GetCommitMessageAsync(c.Commit.Parents[0]);
         var ownMsg = await Repo.GetCommitMessageAsync(c.Commit.Sha);
@@ -212,6 +256,7 @@ public sealed partial class MainViewModel
     private async Task FixupIntoParentAsync(CommitRowViewModel? c)
     {
         if (c == null || Owner == null) return;
+        if (!await EnsureOnCurrentBranchAsync(c)) return;
         if (c.Commit.IsRoot || c.Commit.IsMerge) { await Dialogs.ShowMessageAsync(Owner, "Fixup", "Root and merge commits cannot be folded into a parent."); return; }
         await RunRebaseAsync("Fixup", r => r.SquashIntoParentAsync(c.Commit.Sha, fixup: true, null, DefaultRebaseOptions()));
     }
@@ -220,21 +265,31 @@ public sealed partial class MainViewModel
     private async Task DropCommitAsync(CommitRowViewModel? c)
     {
         if (c == null || Owner == null) return;
+        if (!await EnsureOnCurrentBranchAsync(c)) return;
         if (!await Dialogs.ConfirmAsync(Owner, "Drop commit", $"Remove {c.ShortSha} \"{c.Subject}\" from the history of the current branch?", "Drop", true)) return;
         await RunRebaseAsync("Drop commit", r => r.DropCommitAsync(c.Commit.Sha, DefaultRebaseOptions()));
     }
 
     [RelayCommand]
-    private Task MoveCommitUpAsync(CommitRowViewModel? c)
-        => c == null ? Task.CompletedTask : RunRebaseAsync("Move commit up", r => r.MoveCommitAsync(c.Commit.Sha, later: true, DefaultRebaseOptions()));
+    private async Task MoveCommitUpAsync(CommitRowViewModel? c)
+    {
+        if (c == null || !await EnsureOnCurrentBranchAsync(c)) return;
+        await RunRebaseAsync("Move commit up", r => r.MoveCommitAsync(c.Commit.Sha, later: true, DefaultRebaseOptions()));
+    }
 
     [RelayCommand]
-    private Task MoveCommitDownAsync(CommitRowViewModel? c)
-        => c == null ? Task.CompletedTask : RunRebaseAsync("Move commit down", r => r.MoveCommitAsync(c.Commit.Sha, later: false, DefaultRebaseOptions()));
+    private async Task MoveCommitDownAsync(CommitRowViewModel? c)
+    {
+        if (c == null || !await EnsureOnCurrentBranchAsync(c)) return;
+        await RunRebaseAsync("Move commit down", r => r.MoveCommitAsync(c.Commit.Sha, later: false, DefaultRebaseOptions()));
+    }
 
     [RelayCommand]
-    private Task EditCommitAsync(CommitRowViewModel? c)
-        => c == null ? Task.CompletedTask : RunRebaseAsync("Edit commit", r => r.EditCommitAsync(c.Commit.Sha, DefaultRebaseOptions()));
+    private async Task EditCommitAsync(CommitRowViewModel? c)
+    {
+        if (c == null || !await EnsureOnCurrentBranchAsync(c)) return;
+        await RunRebaseAsync("Edit commit", r => r.EditCommitAsync(c.Commit.Sha, DefaultRebaseOptions()));
+    }
 
     [RelayCommand]
     private async Task FixupCommitForAsync(CommitRowViewModel? c)
