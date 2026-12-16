@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace GitSplice.Core.Parsing;
 
@@ -153,10 +152,9 @@ internal static class RefParser
             if (track == "gone") gone = true;
             else
             {
-                var ma = Regex.Match(track, @"ahead (\d+)");
-                var mb = Regex.Match(track, @"behind (\d+)");
-                if (ma.Success) ahead = int.Parse(ma.Groups[1].Value);
-                if (mb.Success) behind = int.Parse(mb.Groups[1].Value);
+                // "ahead 2", "behind 1" or "ahead 2, behind 1"
+                ahead = TextParsing.NumberAfter(track, "ahead") ?? 0;
+                behind = TextParsing.NumberAfter(track, "behind") ?? 0;
             }
 
             var wt = string.IsNullOrEmpty(f[6]) ? null : PathUtil.Normalize(f[6]);

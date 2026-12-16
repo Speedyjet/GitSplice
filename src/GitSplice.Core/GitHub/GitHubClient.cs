@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 namespace GitSplice.Core.GitHub;
 
@@ -12,14 +11,44 @@ public sealed record GitHubRepoRef(string Owner, string Name, string RemoteName)
     public string FullName => $"{Owner}/{Name}";
     public string HtmlUrl => $"https://github.com/{Owner}/{Name}";
 
-    /// <summary>Parses https, ssh and scp-style GitHub remote URLs.</summary>
-    public static GitHubRepoRef? TryParse(string url, string remoteName)
+    /// <summary>
+    /// Recognizes the three ways a GitHub remote is written:
+    ///   https://github.com/owner/repo(.git)   (optionally with user@ and a trailing slash)
+    ///   ssh://git@github.com[:port]/owner/repo(.git)
+    ///   git@github.com:owner/repo(.git)       (scp-like syntax used by "Clone with SSH")
+    /// Returns null for anything else (other hosts, missing owner or repository).
+    /// </summary>
+    public static GitHubRepoRef? TryParse(string remoteUrl, string remoteName)
     {
-        var m = Regex.Match(url.Trim(),
-            @"^(?:https?://(?:[^@/]+@)?github\.com/|ssh://git@github\.com(?::\d+)?/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?/?$",
-            RegexOptions.IgnoreCase);
-        return m.Success ? new GitHubRepoRef(m.Groups[1].Value, m.Groups[2].Value, remoteName) : null;
+        var path = GetPathOnGitHub(remoteUrl.Trim());
+        if (path == null) return null;
+
+        var segments = path.Trim('/').Split('/');
+        if (segments.Length != 2) return null;
+
+        var owner = segments[0];
+        var repositoryName = segments[1];
+        if (repositoryName.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+            repositoryName = repositoryName[..^".git".Length];
+
+        if (owner.Length == 0 || repositoryName.Length == 0) return null;
+        return new GitHubRepoRef(owner, repositoryName, remoteName);
     }
+
+    /// <summary>"owner/repo.git" part of a GitHub URL, or null when the URL does not point to github.com.</summary>
+    private static string? GetPathOnGitHub(string remoteUrl)
+    {
+        const string scpStylePrefix = "git@github.com:";
+        if (remoteUrl.StartsWith(scpStylePrefix, StringComparison.OrdinalIgnoreCase))
+            return remoteUrl[scpStylePrefix.Length..];
+
+        if (!Uri.TryCreate(remoteUrl, UriKind.Absolute, out var uri)) return null;
+        var isSupportedScheme = uri.Scheme is "https" or "http" or "ssh";
+        var isGitHub = uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                       || uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase);
+        return isSupportedScheme && isGitHub ? Uri.UnescapeDataString(uri.AbsolutePath) : null;
+    }
+
 }
 
 public sealed class GitHubUser

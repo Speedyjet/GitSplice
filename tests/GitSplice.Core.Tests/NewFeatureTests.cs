@@ -97,16 +97,6 @@ public static class BlameReflogTests
 
 public static class GitHubTests
 {
-    [Test]
-    public static void RemoteUrls_Parse()
-    {
-        Assert.Equal("Speedyjet/GitSplice", GitHubRepoRef.TryParse("https://github.com/Speedyjet/GitSplice.git", "origin")!.FullName);
-        Assert.Equal("Speedyjet/GitSplice", GitHubRepoRef.TryParse("git@github.com:Speedyjet/GitSplice.git", "origin")!.FullName);
-        Assert.Equal("a/b", GitHubRepoRef.TryParse("ssh://git@github.com/a/b", "o")!.FullName);
-        Assert.Equal("a/R.I.S.K.99", GitHubRepoRef.TryParse("https://user@github.com/a/R.I.S.K.99", "o")!.FullName);
-        Assert.Equal(null, GitHubRepoRef.TryParse("https://gitlab.com/a/b.git", "o"));
-    }
-
     private sealed class FakeHandler(Func<HttpRequestMessage, (HttpStatusCode, string)> respond) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = new();

@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace GitSplice.Core.Parsing;
 
@@ -53,7 +52,6 @@ public sealed class FileDiff
 
 public static class DiffParser
 {
-    private static readonly Regex HunkRegex = new(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$", RegexOptions.Compiled);
 
     /// <summary>Parses unified diff output (possibly several files).</summary>
     public static List<FileDiff> Parse(string text)
@@ -77,8 +75,11 @@ public static class DiffParser
                 files.Add(file);
                 file.HeaderLines.Add(line);
                 hunk = null;
-                var m = Regex.Match(line, @"^diff --git a/(.*) b/(.*)$");
-                if (m.Success) { file.OldPath = m.Groups[1].Value; file.NewPath = m.Groups[2].Value; }
+                if (TextParsing.TryParseDiffGitHeader(line, out var headerOldPath, out var headerNewPath))
+                {
+                    file.OldPath = headerOldPath;
+                    file.NewPath = headerNewPath;
+                }
                 continue;
             }
             if (file == null)
@@ -96,15 +97,14 @@ public static class DiffParser
             {
                 if (line.StartsWith("@@ "))
                 {
-                    var m = HunkRegex.Match(line.TrimEnd('\r'));
-                    if (!m.Success) continue;
+                    if (!TextParsing.TryParseHunkHeader(line.TrimEnd('\r'), out var oldRange, out var newRange)) continue;
                     hunk = new DiffHunk
                     {
                         Index = file.Hunks.Count,
-                        OldStart = int.Parse(m.Groups[1].Value),
-                        OldCount = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 1,
-                        NewStart = int.Parse(m.Groups[3].Value),
-                        NewCount = m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : 1,
+                        OldStart = oldRange.Start,
+                        OldCount = oldRange.Count,
+                        NewStart = newRange.Start,
+                        NewCount = newRange.Count,
                         Header = line.TrimEnd('\r'),
                     };
                     file.Hunks.Add(hunk);

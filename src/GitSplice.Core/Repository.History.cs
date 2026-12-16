@@ -161,10 +161,8 @@ public sealed partial class Repository
             if (rec.Length == 0) continue;
             var f = rec.Split('\x1f');
             if (f.Length < 4) continue;
-            var idx = 0;
-            var m = System.Text.RegularExpressions.Regex.Match(f[0], @"\{(\d+)\}");
-            if (m.Success) idx = int.Parse(m.Groups[1].Value);
-            list.Add(new StashEntry(idx, f[0], f[1], f[2], LogParser.FromUnix(f[3])));
+            var stashIndex = (int)(TextParsing.NumberInSelector(f[0]) ?? 0);
+            list.Add(new StashEntry(stashIndex, f[0], f[1], f[2], LogParser.FromUnix(f[3])));
         }
         return list;
     }

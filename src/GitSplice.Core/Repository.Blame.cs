@@ -146,9 +146,9 @@ internal static class ReflogParser
             var f = rec.Split('\x1f');
             if (f.Length < 4) continue;
             // %gd with --date=unix looks like HEAD@{1733961234}
-            var m = System.Text.RegularExpressions.Regex.Match(f[1], @"@\{(\d+)\}");
-            var date = m.Success ? LogParser.FromUnix(m.Groups[1].Value) : default;
-            var name = f[1].Contains('@') ? f[1][..f[1].IndexOf('@')] : f[1];
+            var unixTime = TextParsing.NumberInSelector(f[1]);
+            var date = unixTime.HasValue ? DateTimeOffset.FromUnixTimeSeconds(unixTime.Value).ToLocalTime() : default;
+            var name = TextParsing.SelectorRefName(f[1]);
             list.Add(new ReflogEntry
             {
                 Index = i,

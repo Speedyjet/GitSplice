@@ -206,12 +206,5 @@ public sealed class GitRunner
         return ParseVersion(r.StdOut);
     }
 
-    internal static Version ParseVersion(string text)
-    {
-        // "git version 2.45.1.windows.1"
-        var m = System.Text.RegularExpressions.Regex.Match(text, @"(\d+)\.(\d+)(?:\.(\d+))?");
-        if (!m.Success) return new Version(0, 0);
-        return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value),
-            m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
-    }
+    internal static Version ParseVersion(string text) => Parsing.TextParsing.ParseGitVersion(text);
 }
