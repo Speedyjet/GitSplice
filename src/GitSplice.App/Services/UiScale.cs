@@ -15,15 +15,15 @@ public static class UiScale
         get => _value;
         set
         {
-            var v = Math.Clamp(value, Steps[0], Steps[^1]);
-            if (Math.Abs(v - _value) < 0.001) return;
-            _value = v;
+            var clamped = Math.Clamp(value, Steps[0], Steps[^1]);
+            if (Math.Abs(clamped - _value) < 0.001) return;
+            _value = clamped;
             Changed?.Invoke();
         }
     }
 
-    public static void ZoomIn() => Value = Steps.FirstOrDefault(s => s > _value + 0.001, Steps[^1]);
-    public static void ZoomOut() => Value = Steps.LastOrDefault(s => s < _value - 0.001, Steps[0]);
+    public static void ZoomIn() => Value = Steps.FirstOrDefault(step => step > _value + 0.001, Steps[^1]);
+    public static void ZoomOut() => Value = Steps.LastOrDefault(step => step < _value - 0.001, Steps[0]);
 
     /// <summary>Call once the window's content is set (e.g. at the end of its constructor).</summary>
     public static void Attach(Window window)

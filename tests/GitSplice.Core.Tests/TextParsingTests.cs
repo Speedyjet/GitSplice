@@ -76,8 +76,8 @@ public static class TextParsingTests
         Assert.True(TextParsing.TryParseHunkHeader("@@ -5,2 +4,0 @@ text with @@ inside", out oldRange, out newRange));
         Assert.Equal(new TextParsing.LineRange(4, 0), newRange);
 
-        foreach (var bad in new[] { "@@ -a,1 +1 @@", "@@ +1 -1 @@", "@@ -1,2,3 +1 @@", "@@ -1 +1", "diff --git a/x b/x", "@@@ -1 -1 +1 @@@", "@@ -1,-2 +1 @@" })
-            Assert.False(TextParsing.TryParseHunkHeader(bad, out _, out _), bad);
+        foreach (var invalidHeader in new[] { "@@ -a,1 +1 @@", "@@ +1 -1 @@", "@@ -1,2,3 +1 @@", "@@ -1 +1", "diff --git a/x b/x", "@@@ -1 -1 +1 @@@", "@@ -1,-2 +1 @@" })
+            Assert.False(TextParsing.TryParseHunkHeader(invalidHeader, out _, out _), invalidHeader);
     }
 
     [Test]

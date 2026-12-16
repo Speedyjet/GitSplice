@@ -9,10 +9,10 @@ public sealed partial class Repository
     {
         var remotes = await GetRemotesAsync().ConfigureAwait(false);
         return remotes
-            .Select(r => GitHubRepoRef.TryParse(r.FetchUrl, r.Name))
-            .Where(r => r != null)
-            .Select(r => r!)
-            .OrderBy(r => r.RemoteName == "upstream" ? 0 : r.RemoteName == "origin" ? 1 : 2)
+            .Select(remote => GitHubRepoRef.TryParse(remote.FetchUrl, remote.Name))
+            .Where(gitHubRepo => gitHubRepo != null)
+            .Select(gitHubRepo => gitHubRepo!)
+            .OrderBy(gitHubRepo => gitHubRepo.RemoteName == "upstream" ? 0 : gitHubRepo.RemoteName == "origin" ? 1 : 2)
             .ToList();
     }
 

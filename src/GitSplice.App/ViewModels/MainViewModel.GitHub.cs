@@ -43,8 +43,8 @@ public sealed partial class MainViewModel
             PullRequests.Clear();
             if (GitHubRepo == null) { PullRequestStatus = ""; return; }
             PullRequestStatus = "Loading…";
-            var gh = await GetGitHubClientAsync(allowPrompt: false);
-            var prs = await gh.ListPullRequestsAsync(GitHubRepo);
+            var gitHub = await GetGitHubClientAsync(allowPrompt: false);
+            var prs = await gitHub.ListPullRequestsAsync(GitHubRepo);
             foreach (var pr in prs) PullRequests.Add(new PullRequestItemViewModel { Pr = pr, Owner = this });
             PullRequestStatus = prs.Count == 0 ? $"No open pull requests in {GitHubRepo.FullName}" : $"{prs.Count} open in {GitHubRepo.FullName}";
         }
@@ -85,9 +85,9 @@ public sealed partial class MainViewModel
         }
         try
         {
-            var gh = await GetGitHubClientAsync(allowPrompt: true);
-            var me = await gh.GetCurrentUserAsync();
-            StatusText = $"Signed in to GitHub as {me.Login}";
+            var gitHub = await GetGitHubClientAsync(allowPrompt: true);
+            var user = await gitHub.GetCurrentUserAsync();
+            StatusText = $"Signed in to GitHub as {user.Login}";
         }
         catch (Exception ex)
         {
@@ -100,8 +100,8 @@ public sealed partial class MainViewModel
     private async Task OpenPullRequestAsync(PullRequestItemViewModel? item)
     {
         if (item == null || Repo == null || Owner == null || GitHubRepo == null) return;
-        var gh = await GetGitHubClientAsync(allowPrompt: false);
-        var vm = new PullRequestViewModel(this, Repo, gh, GitHubRepo, item.Pr.Number);
+        var gitHub = await GetGitHubClientAsync(allowPrompt: false);
+        var vm = new PullRequestViewModel(this, Repo, gitHub, GitHubRepo, item.Pr.Number);
         var win = new PullRequestWindow { DataContext = vm };
         vm.Window = win;
         win.Show(Owner);
@@ -121,31 +121,31 @@ public sealed partial class MainViewModel
         {
             var branch = await Repo.GetCurrentBranchAsync();
             if (branch == null) { await Dialogs.ShowMessageAsync(Owner, "Create pull request", "Check out the branch you want to propose first."); return; }
-            var head = (await Repo.GetRefsAsync()).First(r => r.IsHead);
+            var head = (await Repo.GetRefsAsync()).First(gitRef => gitRef.IsHead);
 
             // The branch must be on GitHub with all local commits pushed.
             if (head.Upstream == null || head.UpstreamGone || head.Ahead > 0)
             {
-                var msg = head.Upstream == null || head.UpstreamGone
+                var reason = head.Upstream == null || head.UpstreamGone
                     ? $"'{branch}' has not been pushed yet."
                     : $"'{branch}' has {head.Ahead} commit(s) that are not pushed.";
-                if (!await Dialogs.ConfirmAsync(Owner, "Push first", msg + " Push it now?", "Push")) return;
+                if (!await Dialogs.ConfirmAsync(Owner, "Push first", reason + " Push it now?", "Push")) return;
                 await PushBranchAsync(head);
-                head = (await Repo.GetRefsAsync()).First(r => r.IsHead);
+                head = (await Repo.GetRefsAsync()).First(gitRef => gitRef.IsHead);
                 if (head.Upstream == null || head.Ahead > 0) return;
             }
 
-            var gh = await GetGitHubClientAsync(allowPrompt: true);
-            var info = await gh.GetRepositoryAsync(GitHubRepo);
+            var gitHub = await GetGitHubClientAsync(allowPrompt: true);
+            var info = await gitHub.GetRepositoryAsync(GitHubRepo);
             var upstreamRemote = head.Upstream!.Split('/', 2)[0];
             var remoteBranch = head.Upstream.Split('/', 2)[1];
-            var headRepo = _gitHubRemotes.FirstOrDefault(r => r.RemoteName == upstreamRemote);
+            var headRepo = _gitHubRemotes.FirstOrDefault(gitHubRepo => gitHubRepo.RemoteName == upstreamRemote);
             var headSpec = headRepo != null && headRepo.FullName != GitHubRepo.FullName ? $"{headRepo.Owner}:{remoteBranch}" : remoteBranch;
 
             var lastMessage = await Repo.GetCommitMessageAsync("HEAD");
             var title = new Dialogs.Field { Label = "Title", Value = lastMessage.Split('\n')[0] };
-            var bases = RemoteBranches.Where(r => r.Ref.RemoteName == GitHubRepo.RemoteName).Select(r => r.Ref.BranchNameOnRemote)
-                                      .Where(b => b != remoteBranch).Distinct().ToList();
+            var bases = RemoteBranches.Where(remoteBranchItem => remoteBranchItem.Ref.RemoteName == GitHubRepo.RemoteName).Select(remoteBranchItem => remoteBranchItem.Ref.BranchNameOnRemote)
+                                      .Where(branchName => branchName != remoteBranch).Distinct().ToList();
             if (!bases.Contains(info.DefaultBranch)) bases.Insert(0, info.DefaultBranch);
             var @base = new Dialogs.Field { Label = "Base branch (merge into)", Choices = bases, Value = info.DefaultBranch };
             var body = new Dialogs.Field { Label = "Description", Multiline = true, Value = string.Join('\n', lastMessage.Split('\n').Skip(1)).Trim() };
@@ -154,11 +154,11 @@ public sealed partial class MainViewModel
                     new[] { title, @base, body, draft }, "Create pull request", () => title.Value.Trim().Length > 0)) return;
 
             IsBusy = true;
-            var pr = await gh.CreatePullRequestAsync(GitHubRepo, title.Value.Trim(), headSpec, @base.Value, body.Value, draft.Checked);
+            var pr = await gitHub.CreatePullRequestAsync(GitHubRepo, title.Value.Trim(), headSpec, @base.Value, body.Value, draft.Checked);
             IsBusy = false;
             StatusText = $"Created pull request #{pr.Number}";
             await RefreshPullRequestsAsync();
-            var item = PullRequests.FirstOrDefault(p => p.Pr.Number == pr.Number);
+            var item = PullRequests.FirstOrDefault(pullRequest => pullRequest.Pr.Number == pr.Number);
             if (item != null) await OpenPullRequestAsync(item);
         }
         catch (Exception ex)
@@ -171,10 +171,10 @@ public sealed partial class MainViewModel
     // ---- file history, blame, reflog ------------------------------------------------------------
 
     [RelayCommand]
-    private async Task ShowFileHistoryAsync(FileItemViewModel? f)
+    private async Task ShowFileHistoryAsync(FileItemViewModel? file)
     {
-        if (f == null || Repo == null || Owner == null) return;
-        var vm = new FileHistoryViewModel(Repo, f.Path);
+        if (file == null || Repo == null || Owner == null) return;
+        var vm = new FileHistoryViewModel(Repo, file.Path);
         vm.ShowInGraphRequested += SelectCommitBySha;
         var win = new FileHistoryWindow { DataContext = vm };
         win.Show(Owner);
@@ -195,7 +195,7 @@ public sealed partial class MainViewModel
     /// <summary>Selects a commit in the graph (if it is loaded) and brings the main window forward.</summary>
     public void SelectCommitBySha(string sha)
     {
-        var row = Commits.FirstOrDefault(c => c.Commit.Sha == sha);
+        var row = Commits.FirstOrDefault(candidate => candidate.Commit.Sha == sha);
         if (row == null)
         {
             StatusText = "That commit is not shown in the graph (not reachable from any branch, or beyond the commit limit).";

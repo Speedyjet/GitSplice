@@ -81,7 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _settings = settings;
         _runner = new GitRunner(settings.GitPath);
-        foreach (var r in settings.RecentRepositories) RecentRepositories.Add(r);
+        foreach (var recentPath in settings.RecentRepositories) RecentRepositories.Add(recentPath);
 
         GitRunner.CommandExecuted += OnCommandExecuted;
 
@@ -107,14 +107,14 @@ public sealed partial class MainViewModel : ObservableObject
         };
     }
 
-    private void OnCommandExecuted(GitResult r)
+    private void OnCommandExecuted(GitResult result)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            var line = $"[{DateTime.Now:HH:mm:ss}] {r.CommandLine}  ({(r.Success ? "ok" : "exit " + r.ExitCode)}, {r.Duration.TotalMilliseconds:0} ms)";
+            var line = $"[{DateTime.Now:HH:mm:ss}] {result.CommandLine}  ({(result.Success ? "ok" : "exit " + result.ExitCode)}, {result.Duration.TotalMilliseconds:0} ms)";
             OutputLines.Add(line);
-            if (!r.Success && !string.IsNullOrWhiteSpace(r.Message))
-                foreach (var l in r.Message.Split('\n').Take(12)) OutputLines.Add("    " + l.TrimEnd('\r'));
+            if (!result.Success && !string.IsNullOrWhiteSpace(result.Message))
+                foreach (var messageLine in result.Message.Split('\n').Take(12)) OutputLines.Add("    " + messageLine.TrimEnd('\r'));
             while (OutputLines.Count > 3000) OutputLines.RemoveAt(0);
         });
     }
@@ -132,7 +132,7 @@ public sealed partial class MainViewModel : ObservableObject
             Title = $"GitSplice — {Path.GetFileName(repo.WorkTree)}{(repo.IsLinkedWorktree ? " (worktree)" : "")} — {repo.WorkTree}";
             _settings.AddRecent(repo.WorkTree);
             RecentRepositories.Clear();
-            foreach (var r in _settings.RecentRepositories) RecentRepositories.Add(r);
+            foreach (var recentPath in _settings.RecentRepositories) RecentRepositories.Add(recentPath);
             CommitMessage = "";
             Amend = false;
             Diff = null;
@@ -161,16 +161,16 @@ public sealed partial class MainViewModel : ObservableObject
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
                 EnableRaisingEvents = true,
             };
-            FileSystemEventHandler h = (_, e) =>
+            FileSystemEventHandler onFileChanged = (_, e) =>
             {
-                var rel = e.FullPath.Length > dir.Length ? e.FullPath[dir.Length..].TrimStart('/', '\\') : "";
-                if (rel.StartsWith(".git", StringComparison.OrdinalIgnoreCase)) return; // handled by fingerprint polling
+                var relativePath = e.FullPath.Length > dir.Length ? e.FullPath[dir.Length..].TrimStart('/', '\\') : "";
+                if (relativePath.StartsWith(".git", StringComparison.OrdinalIgnoreCase)) return; // handled by fingerprint polling
                 Dispatcher.UIThread.Post(() => { _watchDebounce.Stop(); _watchDebounce.Start(); });
             };
-            _watcher.Changed += h;
-            _watcher.Created += h;
-            _watcher.Deleted += h;
-            _watcher.Renamed += (s, e) => h(s, e);
+            _watcher.Changed += onFileChanged;
+            _watcher.Created += onFileChanged;
+            _watcher.Deleted += onFileChanged;
+            _watcher.Renamed += (sender, e) => onFileChanged(sender, e);
         }
         catch
         {
@@ -181,11 +181,11 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task PollAsync()
     {
         if (Repo == null || IsBusy || _refreshing) return;
-        string fp;
-        try { fp = Repo.GetStateFingerprint(); } catch { return; }
-        if (fp != _fingerprint)
+        string fingerprint;
+        try { fingerprint = Repo.GetStateFingerprint(); } catch { return; }
+        if (fingerprint != _fingerprint)
         {
-            _fingerprint = fp;
+            _fingerprint = fingerprint;
             await RefreshAllAsync();
         }
     }
@@ -236,46 +236,46 @@ public sealed partial class MainViewModel : ObservableObject
 
         // Badges by commit
         var badges = new Dictionary<string, List<RefBadge>>();
-        void Add(string sha, RefBadge b)
+        void Add(string sha, RefBadge badge)
         {
             if (!badges.TryGetValue(sha, out var list)) badges[sha] = list = new List<RefBadge>();
-            list.Add(b);
+            list.Add(badge);
         }
-        foreach (var r in refs.OrderBy(r => r.Kind).ThenByDescending(r => r.IsHead))
+        foreach (var gitRef in refs.OrderBy(gitRef => gitRef.Kind).ThenByDescending(gitRef => gitRef.IsHead))
         {
-            switch (r.Kind)
+            switch (gitRef.Kind)
             {
                 case RefKind.LocalBranch:
-                    Add(r.Sha, new RefBadge
+                    Add(gitRef.Sha, new RefBadge
                     {
-                        Text = r.IsHead ? "HEAD → " + r.Name : r.Name,
-                        Background = r.IsHead ? Palette.HeadBranch : Palette.LocalBranch,
-                        Weight = r.IsHead ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal,
-                        ToolTip = r.Upstream != null ? $"tracks {r.Upstream}" : null,
+                        Text = gitRef.IsHead ? "HEAD → " + gitRef.Name : gitRef.Name,
+                        Background = gitRef.IsHead ? Palette.HeadBranch : Palette.LocalBranch,
+                        Weight = gitRef.IsHead ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal,
+                        ToolTip = gitRef.Upstream != null ? $"tracks {gitRef.Upstream}" : null,
                     });
                     break;
                 case RefKind.RemoteBranch:
-                    Add(r.Sha, new RefBadge { Text = r.Name, Background = Palette.RemoteBranch });
+                    Add(gitRef.Sha, new RefBadge { Text = gitRef.Name, Background = Palette.RemoteBranch });
                     break;
                 case RefKind.Tag:
-                    Add(r.Sha, new RefBadge { Text = "◆ " + r.Name, Background = Palette.Tag });
+                    Add(gitRef.Sha, new RefBadge { Text = "◆ " + gitRef.Name, Background = Palette.Tag });
                     break;
             }
         }
-        foreach (var wt in worktrees.Where(w => w.HeadSha != null && !w.IsBare))
+        foreach (var worktreeInfo in worktrees.Where(worktree => worktree.HeadSha != null && !worktree.IsBare))
         {
-            if (wt.IsCurrent && wt.Branch != null) continue; // shown as HEAD → branch
-            Add(wt.HeadSha!, new RefBadge
+            if (worktreeInfo.IsCurrent && worktreeInfo.Branch != null) continue; // shown as HEAD → branch
+            Add(worktreeInfo.HeadSha!, new RefBadge
             {
-                Text = "⎇ " + wt.DisplayName + (wt.Branch == null ? " (detached)" : ""),
+                Text = "⎇ " + worktreeInfo.DisplayName + (worktreeInfo.Branch == null ? " (detached)" : ""),
                 Background = Palette.Worktree,
-                ToolTip = wt.Path,
+                ToolTip = worktreeInfo.Path,
             });
         }
-        if (headSha != null && refs.All(r => !r.IsHead))
+        if (headSha != null && refs.All(gitRef => !gitRef.IsHead))
             Add(headSha, new RefBadge { Text = "HEAD (detached)", Background = Palette.HeadBranch, Weight = Avalonia.Media.FontWeight.Bold });
 
-        int maxLanes = graph.Count == 0 ? 1 : Math.Min(graph.Max(g => g.LaneCount), 24);
+        int maxLanes = graph.Count == 0 ? 1 : Math.Min(graph.Max(graphRow => graphRow.LaneCount), 24);
         GraphColumnWidth = maxLanes * GraphCell.LaneWidth + 6;
 
         var selectedSha = SelectedCommit?.Commit.Sha;
@@ -287,28 +287,28 @@ public sealed partial class MainViewModel : ObservableObject
                 Commit = log[i],
                 Graph = graph[i],
                 Owner = this,
-                Badges = badges.TryGetValue(log[i].Sha, out var b) ? b : new List<RefBadge>(),
+                Badges = badges.TryGetValue(log[i].Sha, out var commitBadges) ? commitBadges : new List<RefBadge>(),
                 IsHead = log[i].Sha == headSha,
                 GraphWidth = GraphColumnWidth,
             });
         }
         if (selectedSha != null)
-            SelectedCommit = Commits.FirstOrDefault(c => c.Commit.Sha == selectedSha);
+            SelectedCommit = Commits.FirstOrDefault(row => row.Commit.Sha == selectedSha);
 
         LocalBranches.Clear();
         RemoteBranches.Clear();
         Tags.Clear();
-        foreach (var r in refs.Where(r => r.Kind == RefKind.LocalBranch).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
-            LocalBranches.Add(new BranchItemViewModel { Ref = r, Owner = this });
-        foreach (var r in refs.Where(r => r.Kind == RefKind.RemoteBranch).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
-            RemoteBranches.Add(new BranchItemViewModel { Ref = r, Owner = this });
-        foreach (var r in refs.Where(r => r.Kind == RefKind.Tag).OrderByDescending(r => r.CommitDate))
-            Tags.Add(new BranchItemViewModel { Ref = r, Owner = this });
+        foreach (var gitRef in refs.Where(gitRef => gitRef.Kind == RefKind.LocalBranch).OrderBy(gitRef => gitRef.Name, StringComparer.OrdinalIgnoreCase))
+            LocalBranches.Add(new BranchItemViewModel { Ref = gitRef, Owner = this });
+        foreach (var gitRef in refs.Where(gitRef => gitRef.Kind == RefKind.RemoteBranch).OrderBy(gitRef => gitRef.Name, StringComparer.OrdinalIgnoreCase))
+            RemoteBranches.Add(new BranchItemViewModel { Ref = gitRef, Owner = this });
+        foreach (var gitRef in refs.Where(gitRef => gitRef.Kind == RefKind.Tag).OrderByDescending(gitRef => gitRef.CommitDate))
+            Tags.Add(new BranchItemViewModel { Ref = gitRef, Owner = this });
 
         Stashes.Clear();
-        foreach (var s in await repo.GetStashesAsync()) Stashes.Add(new StashItemViewModel { Stash = s, Owner = this });
+        foreach (var stash in await repo.GetStashesAsync()) Stashes.Add(new StashItemViewModel { Stash = stash, Owner = this });
 
-        var head = refs.FirstOrDefault(r => r.IsHead);
+        var head = refs.FirstOrDefault(gitRef => gitRef.IsHead);
         HeadText = head != null
             ? $"{head.Name}{(head.Upstream != null ? $"  ⇄ {head.Upstream}" : "")}{(head.Ahead > 0 ? $"  ↑{head.Ahead}" : "")}{(head.Behind > 0 ? $"  ↓{head.Behind}" : "")}"
             : headSha != null ? $"detached HEAD @ {headSha[..8]}" : "no commits yet";
@@ -321,26 +321,26 @@ public sealed partial class MainViewModel : ObservableObject
         try { status = await Repo.GetStatusAsync(); }
         catch { return; }
 
-        var selUnstaged = SelectedUnstaged.Select(f => f.Path).ToHashSet();
-        var selStaged = SelectedStaged.Select(f => f.Path).ToHashSet();
+        var selUnstaged = SelectedUnstaged.Select(file => file.Path).ToHashSet();
+        var selStaged = SelectedStaged.Select(file => file.Path).ToHashSet();
 
-        Sync(UnstagedFiles, status.Files.Where(f => f.HasUnstaged && !f.IsConflict)
-            .Select(f => new FileItemViewModel { Status = f, IsStagedSide = false, Owner = this }).ToList());
-        Sync(StagedFiles, status.Files.Where(f => f.HasStaged)
-            .Select(f => new FileItemViewModel { Status = f, IsStagedSide = true, Owner = this }).ToList());
-        Sync(ConflictFiles, status.Files.Where(f => f.IsConflict)
-            .Select(f => new FileItemViewModel { Status = f, Owner = this }).ToList());
+        Sync(UnstagedFiles, status.Files.Where(file => file.HasUnstaged && !file.IsConflict)
+            .Select(file => new FileItemViewModel { Status = file, IsStagedSide = false, Owner = this }).ToList());
+        Sync(StagedFiles, status.Files.Where(file => file.HasStaged)
+            .Select(file => new FileItemViewModel { Status = file, IsStagedSide = true, Owner = this }).ToList());
+        Sync(ConflictFiles, status.Files.Where(file => file.IsConflict)
+            .Select(file => new FileItemViewModel { Status = file, Owner = this }).ToList());
         HasConflicts = ConflictFiles.Count > 0;
 
         var total = UnstagedFiles.Count + StagedFiles.Count + ConflictFiles.Count;
         ChangesHeader = total == 0 ? "Changes" : $"Changes ({total})";
 
         // Keep the open diff in sync with disk if it is a working-tree diff.
-        if (Diff is { Source: DiffSource.Unstaged or DiffSource.Staged } d && d.File != null)
+        if (Diff is { Source: DiffSource.Unstaged or DiffSource.Staged } workingDiff && workingDiff.File != null)
         {
-            var still = (d.Source == DiffSource.Unstaged ? UnstagedFiles : StagedFiles).FirstOrDefault(f => f.Path == d.File.Path);
+            var still = (workingDiff.Source == DiffSource.Unstaged ? UnstagedFiles : StagedFiles).FirstOrDefault(file => file.Path == workingDiff.File.Path);
             if (still == null) Diff = null;
-            else await ShowWorkingDiffAsync(still, d.Source == DiffSource.Staged, keepIfSame: true);
+            else await ShowWorkingDiffAsync(still, workingDiff.Source == DiffSource.Staged, keepIfSame: true);
         }
         _ = selUnstaged; _ = selStaged;
     }
@@ -348,10 +348,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Replaces list contents only when they changed (keeps selection stable during polling).</summary>
     private static void Sync(ObservableCollection<FileItemViewModel> target, List<FileItemViewModel> items)
     {
-        static string Key(FileItemViewModel f) => $"{f.Path}|{f.Letter}|{f.OldPath}";
+        static string Key(FileItemViewModel fileItem) => $"{fileItem.Path}|{fileItem.Letter}|{fileItem.OldPath}";
         if (target.Count == items.Count && target.Select(Key).SequenceEqual(items.Select(Key))) return;
         target.Clear();
-        foreach (var i in items) target.Add(i);
+        foreach (var item in items) target.Add(item);
     }
 
     private async Task RefreshWorktreesAsync()
@@ -359,9 +359,9 @@ public sealed partial class MainViewModel : ObservableObject
         if (Repo == null) return;
         var list = await Repo.GetWorktreesAsync();
         Worktrees.Clear();
-        var vms = list.Select(w => new WorktreeItemViewModel { Info = w, Owner = this }).ToList();
-        foreach (var vm in vms) Worktrees.Add(vm);
-        foreach (var vm in vms)
+        var viewModels = list.Select(worktree => new WorktreeItemViewModel { Info = worktree, Owner = this }).ToList();
+        foreach (var vm in viewModels) Worktrees.Add(vm);
+        foreach (var vm in viewModels)
         {
             try { vm.Status = await Repo.GetWorktreeStatusAsync(vm.Info); }
             catch { }
@@ -371,18 +371,18 @@ public sealed partial class MainViewModel : ObservableObject
     private void UpdateOperationState()
     {
         if (Repo == null) { IsOperationInProgress = false; return; }
-        var st = Repo.GetOperationState();
-        IsOperationInProgress = st.Operation != RepositoryOperation.None;
-        CanEditTodo = st.Operation == RepositoryOperation.Rebasing && st.IsInteractiveRebase;
-        CanSkip = st.Operation is RepositoryOperation.Rebasing or RepositoryOperation.CherryPicking or RepositoryOperation.Reverting;
+        var state = Repo.GetOperationState();
+        IsOperationInProgress = state.Operation != RepositoryOperation.None;
+        CanEditTodo = state.Operation == RepositoryOperation.Rebasing && state.IsInteractiveRebase;
+        CanSkip = state.Operation is RepositoryOperation.Rebasing or RepositoryOperation.CherryPicking or RepositoryOperation.Reverting;
         if (!IsOperationInProgress) { OperationText = ""; return; }
 
-        var text = st.Describe();
-        if (st.Operation == RepositoryOperation.Rebasing)
+        var text = state.Describe();
+        if (state.Operation == RepositoryOperation.Rebasing)
         {
             if (HasConflicts) text += $" — stopped on conflicts in {ConflictFiles.Count} file(s). Resolve them, then Continue.";
-            else if (st.StoppedForEdit) text += $" — stopped to edit {Short(st.StoppedSha)}. Amend or split the commit, then Continue.";
-            else if (st.TodoLines.Count > 0) text += $" — paused. {st.TodoLines.Count} step(s) left.";
+            else if (state.StoppedForEdit) text += $" — stopped to edit {Short(state.StoppedSha)}. Amend or split the commit, then Continue.";
+            else if (state.TodoLines.Count > 0) text += $" — paused. {state.TodoLines.Count} step(s) left.";
         }
         else if (HasConflicts) text += $" — {ConflictFiles.Count} conflicted file(s).";
         else text += " — all conflicts resolved, press Continue to commit.";
@@ -397,9 +397,9 @@ public sealed partial class MainViewModel : ObservableObject
     private async void _searchDebounce()
     {
         _searchCts?.Cancel();
-        var cts = _searchCts = new CancellationTokenSource();
-        try { await Task.Delay(400, cts.Token); } catch { return; }
-        if (!cts.IsCancellationRequested) await RefreshAllAsync();
+        var cancellation = _searchCts = new CancellationTokenSource();
+        try { await Task.Delay(400, cancellation.Token); } catch { return; }
+        if (!cancellation.IsCancellationRequested) await RefreshAllAsync();
     }
 
     // ---- selection → details/diff ----------------------------------------------------------
@@ -414,17 +414,17 @@ public sealed partial class MainViewModel : ObservableObject
         if (Repo == null || row == null) return;
         try
         {
-            var d = await Repo.GetCommitDetailsAsync(row.Commit.Sha);
+            var details = await Repo.GetCommitDetailsAsync(row.Commit.Sha);
             if (SelectedCommit != row) return;
-            Details = d;
+            Details = details;
             DetailsText =
-                $"{d.Message}\n\n" +
-                $"Commit:    {d.Sha}\n" +
-                $"Parents:   {string.Join(", ", d.Parents.Select(p => p[..Math.Min(10, p.Length)]))}\n" +
-                $"Author:    {d.AuthorName} <{d.AuthorEmail}>  {d.AuthorDate:yyyy-MM-dd HH:mm:ss zzz}\n" +
-                $"Committer: {d.CommitterName} <{d.CommitterEmail}>  {d.CommitDate:yyyy-MM-dd HH:mm:ss zzz}";
+                $"{details.Message}\n\n" +
+                $"Commit:    {details.Sha}\n" +
+                $"Parents:   {string.Join(", ", details.Parents.Select(parent => parent[..Math.Min(10, parent.Length)]))}\n" +
+                $"Author:    {details.AuthorName} <{details.AuthorEmail}>  {details.AuthorDate:yyyy-MM-dd HH:mm:ss zzz}\n" +
+                $"Committer: {details.CommitterName} <{details.CommitterEmail}>  {details.CommitDate:yyyy-MM-dd HH:mm:ss zzz}";
             CommitFiles.Clear();
-            foreach (var f in d.Files) CommitFiles.Add(new FileItemViewModel { Changed = f, Owner = this });
+            foreach (var file in details.Files) CommitFiles.Add(new FileItemViewModel { Changed = file, Owner = this });
             BottomTabIndex = 1;
             SelectedCommitFile = CommitFiles.FirstOrDefault();
         }
@@ -444,8 +444,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (Repo == null || file?.Changed == null || Details == null) return;
         try
         {
-            var d = await Repo.GetCommitFileDiffAsync(Details.Sha, file.Changed, Details.Parents, DiffSettings.Instance.ContextLines);
-            Diff = DiffViewModel.Create($"{file.Path} @ {Details.Sha[..8]}", d, DiffSource.Commit, file);
+            var diff = await Repo.GetCommitFileDiffAsync(Details.Sha, file.Changed, Details.Parents, DiffSettings.Instance.ContextLines);
+            Diff = DiffViewModel.Create($"{file.Path} @ {Details.Sha[..8]}", diff, DiffSource.Commit, file);
         }
         catch (Exception ex)
         {
@@ -455,10 +455,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task ReloadDiffAsync()
     {
-        var d = Diff;
-        if (d?.File == null) return;
-        if (d.Source == DiffSource.Commit) await ShowCommitFileDiffAsync(d.File);
-        else if (d.Source is DiffSource.Unstaged or DiffSource.Staged) await ShowWorkingDiffAsync(d.File, d.Source == DiffSource.Staged);
+        var current = Diff;
+        if (current?.File == null) return;
+        if (current.Source == DiffSource.Commit) await ShowCommitFileDiffAsync(current.File);
+        else if (current.Source is DiffSource.Unstaged or DiffSource.Staged) await ShowWorkingDiffAsync(current.File, current.Source == DiffSource.Staged);
     }
 
     public async Task ShowWorkingDiffAsync(FileItemViewModel file, bool staged, bool keepIfSame = false)
@@ -466,11 +466,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (Repo == null || file.Status == null) return;
         try
         {
-            var d = await Repo.GetWorkingDiffAsync(file.Status, staged, DiffSettings.Instance.ContextLines);
-            var vm = DiffViewModel.Create(file.Path + (staged ? "  (staged)" : "  (working tree)"), d,
+            var diff = await Repo.GetWorkingDiffAsync(file.Status, staged, DiffSettings.Instance.ContextLines);
+            var vm = DiffViewModel.Create(file.Path + (staged ? "  (staged)" : "  (working tree)"), diff,
                 staged ? DiffSource.Staged : DiffSource.Unstaged, file);
             if (keepIfSame && Diff != null && Diff.Title == vm.Title &&
-                Diff.Lines.Select(l => l.Marker + l.Text).SequenceEqual(vm.Lines.Select(l => l.Marker + l.Text)))
+                Diff.Lines.Select(line => line.Marker + line.Text).SequenceEqual(vm.Lines.Select(line => line.Marker + line.Text)))
                 return;
             Diff = vm;
         }
@@ -484,10 +484,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task ShowErrorAsync(string title, Exception ex)
     {
-        var msg = ex is GitException ge ? $"{ge.Message}\n\n$ {ge.Result.CommandLine}" : ex.Message;
+        var details = ex is GitException gitError ? $"{gitError.Message}\n\n$ {gitError.Result.CommandLine}" : ex.Message;
         if (ex is not GitException) ErrorLog.Write(title, ex); // git failures are already logged with their command
         StatusText = $"{title} failed";
-        if (Owner != null) await Dialogs.ShowMessageAsync(Owner, title + " failed", msg, isError: true);
+        if (Owner != null) await Dialogs.ShowMessageAsync(Owner, title + " failed", details, isError: true);
     }
 
     /// <summary>Runs a repository action with busy state, error reporting and a refresh afterwards.</summary>

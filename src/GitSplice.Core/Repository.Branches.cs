@@ -6,7 +6,7 @@ public sealed partial class Repository
 
     public Task CheckoutAsync(string branchOrRev) => RunAsync("switch", "--no-guess", branchOrRev);
 
-    public Task CheckoutDetachedAsync(string rev) => RunAsync("switch", "--detach", rev);
+    public Task CheckoutDetachedAsync(string revision) => RunAsync("switch", "--detach", revision);
 
     /// <summary>Creates a local tracking branch for a remote branch and switches to it.</summary>
     public Task CheckoutRemoteBranchAsync(string remoteBranch, string localName)
@@ -97,7 +97,7 @@ public sealed partial class Repository
     public enum MergeMode { Default, NoFastForward, FastForwardOnly, Squash }
 
     /// <summary>Merges a ref into the current branch. Returns false when stopped by conflicts.</summary>
-    public async Task<bool> MergeAsync(string rev, MergeMode mode = MergeMode.Default, string? message = null)
+    public async Task<bool> MergeAsync(string revision, MergeMode mode = MergeMode.Default, string? message = null)
     {
         var args = new List<string> { "merge" };
         switch (mode)
@@ -108,7 +108,7 @@ public sealed partial class Repository
         }
         if (message != null) { args.Add("-m"); args.Add(message); }
         else args.Add("--no-edit");
-        args.Add(rev);
+        args.Add(revision);
         return await RunExpectingConflictsAsync(args).ConfigureAwait(false);
     }
 
@@ -129,7 +129,7 @@ public sealed partial class Repository
         return await RunExpectingConflictsAsync(args).ConfigureAwait(false);
     }
 
-    public Task ResetAsync(string rev, ResetMode mode)
+    public Task ResetAsync(string revision, ResetMode mode)
     {
         var flag = mode switch
         {
@@ -138,7 +138,7 @@ public sealed partial class Repository
             ResetMode.Keep => "--keep",
             _ => "--mixed",
         };
-        return RunAsync("reset", "-q", flag, rev);
+        return RunAsync("reset", "-q", flag, revision);
     }
 
     /// <summary>
@@ -147,13 +147,13 @@ public sealed partial class Repository
     /// </summary>
     private async Task<bool> RunExpectingConflictsAsync(IEnumerable<string> args, GitCallOptions? options = null)
     {
-        var r = await Runner.RunAsync(WorkTree, args, options ?? new GitCallOptions()).ConfigureAwait(false);
-        if (r.Success) return true;
+        var result = await Runner.RunAsync(WorkTree, args, options ?? new GitCallOptions()).ConfigureAwait(false);
+        if (result.Success) return true;
         var state = GetOperationState();
         if (state.Operation != RepositoryOperation.None) return false;
         var status = await GetStatusAsync().ConfigureAwait(false);
         if (status.Conflicts.Any()) return false;
-        throw new GitException(r);
+        throw new GitException(result);
     }
 
     // ---- continue / abort for merge, cherry-pick, revert -----------------------------------
@@ -216,16 +216,16 @@ public sealed partial class Repository
         var args = new List<string> { "stash", pop ? "pop" : "apply" };
         if (restoreIndex) args.Add("--index");
         args.Add(stashName);
-        var r = await Runner.RunAsync(WorkTree, args).ConfigureAwait(false);
-        if (r.Success) return true;
-        if (restoreIndex && r.StdErr.Contains("index"))
+        var result = await Runner.RunAsync(WorkTree, args).ConfigureAwait(false);
+        if (result.Success) return true;
+        if (restoreIndex && result.StdErr.Contains("index"))
         {
             // Retry without --index (common when the index cannot be restored cleanly).
             return await StashApplyAsync(stashName, pop, false).ConfigureAwait(false);
         }
         var status = await GetStatusAsync().ConfigureAwait(false);
         if (status.Conflicts.Any()) return false;
-        throw new GitException(r);
+        throw new GitException(result);
     }
 
     public Task StashDropAsync(string stashName) => RunAsync("stash", "drop", stashName);

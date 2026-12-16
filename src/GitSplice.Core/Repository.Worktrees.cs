@@ -25,66 +25,66 @@ public sealed partial class Repository
 {
     public async Task<List<WorktreeInfo>> GetWorktreesAsync()
     {
-        var r = await TryQueryAsync("worktree", "list", "--porcelain", "-z").ConfigureAwait(false);
+        var result = await TryQueryAsync("worktree", "list", "--porcelain", "-z").ConfigureAwait(false);
         List<WorktreeInfo> list;
-        if (r.Success) list = WorktreeParser.Parse(r.StdOut, nulSeparated: true);
+        if (result.Success) list = WorktreeParser.Parse(result.StdOut, nulSeparated: true);
         else
         {
-            var r2 = await QueryAsync("worktree", "list", "--porcelain").ConfigureAwait(false);
-            list = WorktreeParser.Parse(r2.StdOut, nulSeparated: false);
+            var fallbackResult = await QueryAsync("worktree", "list", "--porcelain").ConfigureAwait(false);
+            list = WorktreeParser.Parse(fallbackResult.StdOut, nulSeparated: false);
         }
-        foreach (var w in list) w.IsCurrent = PathUtil.Same(w.Path, WorkTree);
+        foreach (var worktree in list) worktree.IsCurrent = PathUtil.Same(worktree.Path, WorkTree);
         return list;
     }
 
-    public async Task<WorktreeStatus> GetWorktreeStatusAsync(WorktreeInfo wt)
+    public async Task<WorktreeStatus> GetWorktreeStatusAsync(WorktreeInfo worktree)
     {
-        if (wt.IsBare) return new WorktreeStatus();
-        if (!Directory.Exists(wt.Path)) return new WorktreeStatus { Missing = true };
+        if (worktree.IsBare) return new WorktreeStatus();
+        if (!Directory.Exists(worktree.Path)) return new WorktreeStatus { Missing = true };
 
-        var r = await Runner.RunAsync(wt.Path,
+        var result = await Runner.RunAsync(worktree.Path,
             new[] { "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal" },
             new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        if (!r.Success) return new WorktreeStatus { Missing = true };
-        var st = StatusParser.Parse(r.StdOut);
+        if (!result.Success) return new WorktreeStatus { Missing = true };
+        var status = StatusParser.Parse(result.StdOut);
 
-        var gd = await Runner.RunAsync(wt.Path, new[] { "rev-parse", "--path-format=absolute", "--git-dir" },
+        var gitDirResult = await Runner.RunAsync(worktree.Path, new[] { "rev-parse", "--path-format=absolute", "--git-dir" },
             new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        var op = gd.Success ? ReadOperationState(PathUtil.Normalize(gd.StdOut.Trim())) : OperationState.None;
+        var operation = gitDirResult.Success ? ReadOperationState(PathUtil.Normalize(gitDirResult.StdOut.Trim())) : OperationState.None;
 
         return new WorktreeStatus
         {
-            Staged = st.Files.Count(f => f.HasStaged),
-            Unstaged = st.Files.Count(f => !f.IsUntracked && f.HasUnstaged),
-            Untracked = st.Files.Count(f => f.IsUntracked),
-            Conflicts = st.Files.Count(f => f.IsConflict),
-            Ahead = st.Ahead,
-            Behind = st.Behind,
-            Upstream = st.Upstream,
-            Operation = op.Operation,
-            OperationProgress = op.Operation == RepositoryOperation.None ? null : op.Describe(),
+            Staged = status.Files.Count(file => file.HasStaged),
+            Unstaged = status.Files.Count(file => !file.IsUntracked && file.HasUnstaged),
+            Untracked = status.Files.Count(file => file.IsUntracked),
+            Conflicts = status.Files.Count(file => file.IsConflict),
+            Ahead = status.Ahead,
+            Behind = status.Behind,
+            Upstream = status.Upstream,
+            Operation = operation.Operation,
+            OperationProgress = operation.Operation == RepositoryOperation.None ? null : operation.Describe(),
         };
     }
 
-    public async Task<GitResult> AddWorktreeAsync(WorktreeAddOptions o)
+    public async Task<GitResult> AddWorktreeAsync(WorktreeAddOptions options)
     {
         var args = new List<string> { "worktree", "add" };
-        if (o.Force) args.Add("--force");
-        if (o.Lock)
+        if (options.Force) args.Add("--force");
+        if (options.Lock)
         {
             args.Add("--lock");
-            if (!string.IsNullOrWhiteSpace(o.LockReason)) { args.Add("--reason"); args.Add(o.LockReason!); }
+            if (!string.IsNullOrWhiteSpace(options.LockReason)) { args.Add("--reason"); args.Add(options.LockReason!); }
         }
-        if (o.NoCheckout) args.Add("--no-checkout");
-        if (o.Detach) args.Add("--detach");
-        if (o.Track) args.Add("--track");
-        if (!string.IsNullOrWhiteSpace(o.NewBranch))
+        if (options.NoCheckout) args.Add("--no-checkout");
+        if (options.Detach) args.Add("--detach");
+        if (options.Track) args.Add("--track");
+        if (!string.IsNullOrWhiteSpace(options.NewBranch))
         {
-            args.Add(o.ResetNewBranch ? "-B" : "-b");
-            args.Add(o.NewBranch!);
+            args.Add(options.ResetNewBranch ? "-B" : "-b");
+            args.Add(options.NewBranch!);
         }
-        args.Add(o.Path);
-        if (!string.IsNullOrWhiteSpace(o.CommitIsh)) args.Add(o.CommitIsh!);
+        args.Add(options.Path);
+        if (!string.IsNullOrWhiteSpace(options.CommitIsh)) args.Add(options.CommitIsh!);
         return await RunAsync(args.ToArray()).ConfigureAwait(false);
     }
 
@@ -110,10 +110,10 @@ public sealed partial class Repository
     /// <summary>Returns git's description of what prune would remove (dry run) or removes it.</summary>
     public async Task<string> PruneWorktreesAsync(bool dryRun)
     {
-        var r = dryRun
+        var result = dryRun
             ? await RunAsync("worktree", "prune", "--dry-run", "--verbose").ConfigureAwait(false)
             : await RunAsync("worktree", "prune", "--verbose").ConfigureAwait(false);
-        return (r.StdOut + r.StdErr).Trim();
+        return (result.StdOut + result.StdErr).Trim();
     }
 
     public Task RepairWorktreesAsync() => RunAsync("worktree", "repair");
@@ -126,7 +126,7 @@ public sealed partial class Repository
             : WorkTree;
         var repoName = Path.GetFileName(mainRoot.TrimEnd(Path.DirectorySeparatorChar));
         var parent = Path.GetDirectoryName(mainRoot.TrimEnd(Path.DirectorySeparatorChar)) ?? mainRoot;
-        var safe = string.Concat(branchOrName.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '-' : c));
+        var safe = string.Concat(branchOrName.Select(character => Path.GetInvalidFileNameChars().Contains(character) || character == '/' ? '-' : character));
         return Path.Combine(parent, repoName + ".worktrees", safe);
     }
 
@@ -136,46 +136,46 @@ public sealed partial class Repository
 
     internal static OperationState ReadOperationState(string gitDir)
     {
-        string? Read(string rel)
+        string? Read(string relativePath)
         {
-            var p = Path.Combine(gitDir, rel);
-            try { return File.Exists(p) ? File.ReadAllText(p).Trim() : null; } catch { return null; }
+            var path = Path.Combine(gitDir, relativePath);
+            try { return File.Exists(path) ? File.ReadAllText(path).Trim() : null; } catch { return null; }
         }
-        IReadOnlyList<string> ReadLines(string rel)
+        IReadOnlyList<string> ReadLines(string relativePath)
         {
-            var p = Path.Combine(gitDir, rel);
+            var path = Path.Combine(gitDir, relativePath);
             try
             {
-                return File.Exists(p)
-                    ? File.ReadAllLines(p).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList()
+                return File.Exists(path)
+                    ? File.ReadAllLines(path).Where(line => line.Length > 0 && !line.StartsWith('#')).ToList()
                     : Array.Empty<string>();
             }
             catch { return Array.Empty<string>(); }
         }
-        static int ToInt(string? s) => int.TryParse(s, out var v) ? v : 0;
-        static string? ShortHead(string? h) => h != null && h.StartsWith("refs/heads/") ? h[11..] : h;
+        static int ToInt(string? text) => int.TryParse(text, out var number) ? number : 0;
+        static string? ShortHead(string? headName) => headName != null && headName.StartsWith("refs/heads/") ? headName[11..] : headName;
 
-        var rm = Path.Combine(gitDir, "rebase-merge");
-        if (Directory.Exists(rm))
+        var rebaseMergeDir = Path.Combine(gitDir, "rebase-merge");
+        if (Directory.Exists(rebaseMergeDir))
         {
             return new OperationState
             {
                 Operation = RepositoryOperation.Rebasing,
-                IsInteractiveRebase = File.Exists(Path.Combine(rm, "interactive")),
+                IsInteractiveRebase = File.Exists(Path.Combine(rebaseMergeDir, "interactive")),
                 HeadName = ShortHead(Read("rebase-merge/head-name")),
                 Onto = Read("rebase-merge/onto"),
                 Current = ToInt(Read("rebase-merge/msgnum")),
                 Total = ToInt(Read("rebase-merge/end")),
                 StoppedSha = Read("rebase-merge/stopped-sha"),
-                StoppedForEdit = File.Exists(Path.Combine(rm, "amend")),
+                StoppedForEdit = File.Exists(Path.Combine(rebaseMergeDir, "amend")),
                 DoneLines = ReadLines("rebase-merge/done"),
                 TodoLines = ReadLines("rebase-merge/git-rebase-todo"),
             };
         }
-        var ra = Path.Combine(gitDir, "rebase-apply");
-        if (Directory.Exists(ra))
+        var rebaseApplyDir = Path.Combine(gitDir, "rebase-apply");
+        if (Directory.Exists(rebaseApplyDir))
         {
-            var isAm = File.Exists(Path.Combine(ra, "applying"));
+            var isAm = File.Exists(Path.Combine(rebaseApplyDir, "applying"));
             return new OperationState
             {
                 Operation = isAm ? RepositoryOperation.ApplyingMailbox : RepositoryOperation.Rebasing,
@@ -197,8 +197,8 @@ public sealed partial class Repository
         if (Directory.Exists(Path.Combine(gitDir, "sequencer")) && File.Exists(Path.Combine(gitDir, "sequencer", "todo")))
         {
             var todo = ReadLines("sequencer/todo");
-            var op = todo.FirstOrDefault()?.StartsWith("revert") == true ? RepositoryOperation.Reverting : RepositoryOperation.CherryPicking;
-            return new OperationState { Operation = op, TodoLines = todo };
+            var operation = todo.FirstOrDefault()?.StartsWith("revert") == true ? RepositoryOperation.Reverting : RepositoryOperation.CherryPicking;
+            return new OperationState { Operation = operation, TodoLines = todo };
         }
         return OperationState.None;
     }

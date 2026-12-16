@@ -21,41 +21,41 @@ public sealed partial class Repository
     /// </summary>
     public async Task<(string Ours, string Theirs)> GetConflictSideLabelsAsync()
     {
-        var st = GetOperationState();
+        var state = GetOperationState();
         async Task<string> Subject(string? sha)
         {
             if (string.IsNullOrEmpty(sha)) return "";
-            var r = await TryQueryAsync("log", "-1", "--format=%s", sha).ConfigureAwait(false);
-            return r.Success ? r.StdOut.Trim() : "";
+            var result = await TryQueryAsync("log", "-1", "--format=%s", sha).ConfigureAwait(false);
+            return result.Success ? result.StdOut.Trim() : "";
         }
         async Task<string?> BranchAt(string? sha)
         {
             if (string.IsNullOrEmpty(sha)) return null;
-            var r = await TryQueryAsync("for-each-ref", "--points-at", sha, "--format=%(refname:short)", "refs/heads", "refs/remotes").ConfigureAwait(false);
-            return r.Success ? r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() : null;
+            var result = await TryQueryAsync("for-each-ref", "--points-at", sha, "--format=%(refname:short)", "refs/heads", "refs/remotes").ConfigureAwait(false);
+            return result.Success ? result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() : null;
         }
-        static string Short(string? s) => s is { Length: > 8 } ? s[..8] : s ?? "";
-        static string Clip(string s) => s.Length > 50 ? s[..47] + "…" : s;
+        static string Short(string? sha) => sha is { Length: > 8 } ? sha[..8] : sha ?? "";
+        static string Clip(string text) => text.Length > 50 ? text[..47] + "…" : text;
 
-        switch (st.Operation)
+        switch (state.Operation)
         {
             case RepositoryOperation.Rebasing:
             {
-                var ontoName = RebaseUpstreamName() ?? await BranchAt(st.Onto).ConfigureAwait(false) ?? Short(st.Onto);
-                var subject = await Subject(st.StoppedSha).ConfigureAwait(false);
+                var ontoName = RebaseUpstreamName() ?? await BranchAt(state.Onto).ConfigureAwait(false) ?? Short(state.Onto);
+                var subject = await Subject(state.StoppedSha).ConfigureAwait(false);
                 return ($"{ontoName} — the branch you rebase onto",
-                        $"your commit \"{Clip(subject)}\" ({Short(st.StoppedSha)})");
+                        $"your commit \"{Clip(subject)}\" ({Short(state.StoppedSha)})");
             }
             case RepositoryOperation.Merging:
             {
                 var current = await GetCurrentBranchAsync().ConfigureAwait(false) ?? "HEAD";
-                var other = await BranchAt(st.OtherHead).ConfigureAwait(false) ?? Short(st.OtherHead);
+                var other = await BranchAt(state.OtherHead).ConfigureAwait(false) ?? Short(state.OtherHead);
                 return ($"{current} — your current branch", $"{other} — the branch being merged in");
             }
             case RepositoryOperation.CherryPicking:
             {
                 var current = await GetCurrentBranchAsync().ConfigureAwait(false) ?? "HEAD";
-                return ($"{current} — your current branch", $"cherry-picked \"{Clip(await Subject(st.OtherHead).ConfigureAwait(false))}\"");
+                return ($"{current} — your current branch", $"cherry-picked \"{Clip(await Subject(state.OtherHead).ConfigureAwait(false))}\"");
             }
             case RepositoryOperation.Reverting:
                 return ("your current branch", "the reverted change");
@@ -73,11 +73,11 @@ public sealed partial class Repository
             if (!File.Exists(log)) return null;
             foreach (var line in File.ReadLines(log).Reverse().Take(500))
             {
-                var msg = line.Split('\t', 2).ElementAtOrDefault(1) ?? "";
-                if (!msg.Contains("(start)") || !msg.Contains("rebase")) continue;
-                var i = msg.IndexOf("checkout ", StringComparison.Ordinal);
-                if (i < 0) return null;
-                var name = msg[(i + 9)..].Trim();
+                var logMessage = line.Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (!logMessage.Contains("(start)") || !logMessage.Contains("rebase")) continue;
+                var checkoutIndex = logMessage.IndexOf("checkout ", StringComparison.Ordinal);
+                if (checkoutIndex < 0) return null;
+                var name = logMessage[(checkoutIndex + 9)..].Trim();
                 return name.Length >= 40 && name.All(Uri.IsHexDigit) ? null : name;
             }
         }
@@ -90,23 +90,23 @@ public sealed partial class Repository
 
     public async Task<ConflictVersions> GetConflictVersionsAsync(string path)
     {
-        async Task<string?> Stage(int n)
+        async Task<string?> Stage(int stage)
         {
-            var r = await TryQueryAsync("show", $":{n}:{path}").ConfigureAwait(false);
-            return r.Success ? r.StdOut : null;
+            var result = await TryQueryAsync("show", $":{stage}:{path}").ConfigureAwait(false);
+            return result.Success ? result.StdOut : null;
         }
         var full = Path.Combine(WorkTree, path);
         string? working = null;
         try { if (File.Exists(full)) working = await File.ReadAllTextAsync(full).ConfigureAwait(false); } catch { }
-        var (ol, tl) = await GetConflictSideLabelsAsync().ConfigureAwait(false);
+        var (oursLabel, theirsLabel) = await GetConflictSideLabelsAsync().ConfigureAwait(false);
         return new ConflictVersions
         {
             Base = await Stage(1).ConfigureAwait(false),
             Ours = await Stage(2).ConfigureAwait(false),
             Theirs = await Stage(3).ConfigureAwait(false),
             WorkingCopy = working,
-            OursLabel = ol,
-            TheirsLabel = tl,
+            OursLabel = oursLabel,
+            TheirsLabel = theirsLabel,
         };
     }
 
@@ -135,12 +135,12 @@ public sealed partial class Repository
     /// <summary>Marks files as resolved (stages them, or removes them if deleted on disk).</summary>
     public async Task MarkResolvedAsync(IEnumerable<string> paths)
     {
-        foreach (var p in paths)
+        foreach (var path in paths)
         {
-            if (File.Exists(Path.Combine(WorkTree, p)) || Directory.Exists(Path.Combine(WorkTree, p)))
-                await RunAsync("add", "--", p).ConfigureAwait(false);
+            if (File.Exists(Path.Combine(WorkTree, path)) || Directory.Exists(Path.Combine(WorkTree, path)))
+                await RunAsync("add", "--", path).ConfigureAwait(false);
             else
-                await RunAsync("rm", "-q", "--ignore-unmatch", "--", p).ConfigureAwait(false);
+                await RunAsync("rm", "-q", "--ignore-unmatch", "--", path).ConfigureAwait(false);
         }
     }
 

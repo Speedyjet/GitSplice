@@ -95,8 +95,8 @@ public sealed class WorktreeInfo
     public bool IsMain { get; init; }
     public bool IsCurrent { get; set; }
 
-    public string DisplayName => System.IO.Path.GetFileName(Path.TrimEnd('/', '\\')) is { Length: > 0 } n ? n : Path;
-    public string HeadDisplay => IsBare ? "(bare)" : Branch ?? (HeadSha is { Length: > 8 } s ? $"detached @ {s[..8]}" : "detached");
+    public string DisplayName => System.IO.Path.GetFileName(Path.TrimEnd('/', '\\')) is { Length: > 0 } folderName ? folderName : Path;
+    public string HeadDisplay => IsBare ? "(bare)" : Branch ?? (HeadSha is { Length: > 8 } sha ? $"detached @ {sha[..8]}" : "detached");
 }
 
 /// <summary>Live status of a worktree (dirty files, ahead/behind, in-progress operation).</summary>
@@ -161,9 +161,9 @@ public sealed class RepositoryStatus
     public bool IsInitial => HeadSha == "(initial)";
     public IReadOnlyList<FileStatusEntry> Files { get; init; } = Array.Empty<FileStatusEntry>();
 
-    public IEnumerable<FileStatusEntry> Staged => Files.Where(f => f.HasStaged);
-    public IEnumerable<FileStatusEntry> Unstaged => Files.Where(f => f.HasUnstaged);
-    public IEnumerable<FileStatusEntry> Conflicts => Files.Where(f => f.IsConflict);
+    public IEnumerable<FileStatusEntry> Staged => Files.Where(file => file.HasStaged);
+    public IEnumerable<FileStatusEntry> Unstaged => Files.Where(file => file.HasUnstaged);
+    public IEnumerable<FileStatusEntry> Conflicts => Files.Where(file => file.IsConflict);
 }
 
 public sealed class OperationState

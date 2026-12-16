@@ -47,7 +47,7 @@ public sealed class FileDiff
     public bool IsEmpty => Hunks.Count == 0 && !IsBinary;
     public string Path => NewPath ?? OldPath ?? "";
 
-    public IEnumerable<DiffLine> AllLines => Hunks.SelectMany(h => h.Lines);
+    public IEnumerable<DiffLine> AllLines => Hunks.SelectMany(hunk => hunk.Lines);
 }
 
 public static class DiffParser
@@ -120,15 +120,15 @@ public static class DiffParser
                 else if (line.StartsWith("Binary files ") || line.StartsWith("GIT binary patch")) file.IsBinary = true;
                 else if (line.StartsWith("--- "))
                 {
-                    var p = line[4..].TrimEnd('\r');
-                    file.OldPath = p == "/dev/null" ? null : StripPrefix(p);
-                    if (p == "/dev/null") file.IsNewFile = true;
+                    var headerPath = line[4..].TrimEnd('\r');
+                    file.OldPath = headerPath == "/dev/null" ? null : StripPrefix(headerPath);
+                    if (headerPath == "/dev/null") file.IsNewFile = true;
                 }
                 else if (line.StartsWith("+++ "))
                 {
-                    var p = line[4..].TrimEnd('\r');
-                    file.NewPath = p == "/dev/null" ? null : StripPrefix(p);
-                    if (p == "/dev/null") file.IsDeletedFile = true;
+                    var headerPath = line[4..].TrimEnd('\r');
+                    file.NewPath = headerPath == "/dev/null" ? null : StripPrefix(headerPath);
+                    if (headerPath == "/dev/null") file.IsDeletedFile = true;
                 }
                 else if (line.StartsWith("rename from ")) file.OldPath = line[12..].TrimEnd('\r');
                 else if (line.StartsWith("rename to ")) file.NewPath = line[10..].TrimEnd('\r');
@@ -142,7 +142,7 @@ public static class DiffParser
                 '\\' => DiffLineKind.NoNewline,
                 _ => DiffLineKind.Context,
             };
-            var dl = new DiffLine
+            var diffLine = new DiffLine
             {
                 Kind = kind,
                 Text = line.Length > 1 ? line[1..] : "",
@@ -154,16 +154,16 @@ public static class DiffParser
             if (kind == DiffLineKind.Context) { oldNo++; newNo++; }
             else if (kind == DiffLineKind.Removed) oldNo++;
             else if (kind == DiffLineKind.Added) newNo++;
-            hunk.Lines.Add(dl);
+            hunk.Lines.Add(diffLine);
         }
 
         return files;
     }
 
-    private static string StripPrefix(string p)
+    private static string StripPrefix(string path)
     {
-        if (p.Length > 2 && (p.StartsWith("a/") || p.StartsWith("b/"))) return p[2..];
-        return p;
+        if (path.Length > 2 && (path.StartsWith("a/") || path.StartsWith("b/"))) return path[2..];
+        return path;
     }
 }
 
@@ -188,7 +188,7 @@ public static class PatchBuilder
         var oldPath = diff.OldPath ?? diff.NewPath!;
         var newPath = diff.NewPath ?? diff.OldPath!;
 
-        var changeLines = diff.Hunks.SelectMany(h => h.Lines.Where(l => l.IsChange).Select(l => (h.Index, l.LineIndex))).ToList();
+        var changeLines = diff.Hunks.SelectMany(hunk => hunk.Lines.Where(line => line.IsChange).Select(line => (hunk.Index, line.LineIndex))).ToList();
         bool allSelected = changeLines.All(selected.Contains);
 
         // A partial selection of a whole-file add/delete becomes a plain modification on that side.
@@ -197,9 +197,9 @@ public static class PatchBuilder
 
         var sb = new StringBuilder();
         sb.Append("diff --git a/").Append(oldPath).Append(" b/").Append(newPath).Append('\n');
-        foreach (var h in diff.HeaderLines)
+        foreach (var headerLine in diff.HeaderLines)
         {
-            var bare = h.TrimEnd('\r');
+            var bare = headerLine.TrimEnd('\r');
             if (bare.StartsWith("old mode ") || bare.StartsWith("new mode ")) sb.Append(bare).Append('\n');
             else if (bare.StartsWith("new file mode ") && oldIsNull) sb.Append(bare).Append('\n');
             else if (bare.StartsWith("deleted file mode ") && newIsNull) sb.Append(bare).Append('\n');
@@ -208,59 +208,59 @@ public static class PatchBuilder
         sb.Append("+++ ").Append(newIsNull ? "/dev/null" : "b/" + newPath).Append('\n');
 
         int delta = 0;
-        bool any = false;
+        bool anyEmitted = false;
         foreach (var hunk in diff.Hunks)
         {
-            if (!hunk.Lines.Any(l => l.IsChange && selected.Contains((hunk.Index, l.LineIndex)))) continue;
+            if (!hunk.Lines.Any(line => line.IsChange && selected.Contains((hunk.Index, line.LineIndex)))) continue;
 
             var body = new List<string>();
             int oldCount = 0, newCount = 0;
             var lines = hunk.Lines;
 
             // Emits a line plus its "\ No newline at end of file" marker, if it has one.
-            void Emit(DiffLine l, char marker)
+            void Emit(DiffLine line, char marker)
             {
-                body.Add(marker + l.Text);
+                body.Add(marker + line.Text);
                 if (marker != '+') oldCount++;
                 if (marker != '-') newCount++;
-                var next = l.LineIndex + 1;
+                var next = line.LineIndex + 1;
                 if (next < lines.Count && lines[next].Kind == DiffLineKind.NoNewline) body.Add("\\" + lines[next].Text);
             }
 
-            int i = 0;
-            while (i < lines.Count)
+            int lineIndex = 0;
+            while (lineIndex < lines.Count)
             {
-                var l = lines[i];
-                if (l.Kind == DiffLineKind.Context) { Emit(l, ' '); i++; continue; }
-                if (l.Kind == DiffLineKind.NoNewline) { i++; continue; }
+                var diffLine = lines[lineIndex];
+                if (diffLine.Kind == DiffLineKind.Context) { Emit(diffLine, ' '); lineIndex++; continue; }
+                if (diffLine.Kind == DiffLineKind.NoNewline) { lineIndex++; continue; }
 
                 // A change block: removed lines followed by added lines. Pair them by position so that
                 // a selected replacement lands where the original line was (not after the whole block).
                 var removed = new List<DiffLine>();
                 var added = new List<DiffLine>();
-                while (i < lines.Count && lines[i].Kind != DiffLineKind.Context)
+                while (lineIndex < lines.Count && lines[lineIndex].Kind != DiffLineKind.Context)
                 {
-                    if (lines[i].Kind == DiffLineKind.Removed)
+                    if (lines[lineIndex].Kind == DiffLineKind.Removed)
                     {
                         if (added.Count > 0) break; // a new block starts
-                        removed.Add(lines[i]);
+                        removed.Add(lines[lineIndex]);
                     }
-                    else if (lines[i].Kind == DiffLineKind.Added) added.Add(lines[i]);
-                    i++;
+                    else if (lines[lineIndex].Kind == DiffLineKind.Added) added.Add(lines[lineIndex]);
+                    lineIndex++;
                 }
                 for (int k = 0; k < Math.Max(removed.Count, added.Count); k++)
                 {
                     if (k < removed.Count)
                     {
-                        var r = removed[k];
-                        if (selected.Contains((hunk.Index, r.LineIndex))) Emit(r, '-');
-                        else if (mode == Mode.Forward) Emit(r, ' ');
+                        var removedLine = removed[k];
+                        if (selected.Contains((hunk.Index, removedLine.LineIndex))) Emit(removedLine, '-');
+                        else if (mode == Mode.Forward) Emit(removedLine, ' ');
                     }
                     if (k < added.Count)
                     {
-                        var a = added[k];
-                        if (selected.Contains((hunk.Index, a.LineIndex))) Emit(a, '+');
-                        else if (mode == Mode.Reverse) Emit(a, ' ');
+                        var addedLine = added[k];
+                        if (selected.Contains((hunk.Index, addedLine.LineIndex))) Emit(addedLine, '+');
+                        else if (mode == Mode.Reverse) Emit(addedLine, ' ');
                     }
                 }
             }
@@ -272,15 +272,15 @@ public static class PatchBuilder
             else newStart = oldStart + delta;
             sb.Append("@@ -").Append(oldStart).Append(',').Append(oldCount)
               .Append(" +").Append(newStart).Append(',').Append(newCount).Append(" @@\n");
-            foreach (var b in body) sb.Append(b).Append('\n');
+            foreach (var bodyLine in body) sb.Append(bodyLine).Append('\n');
             delta += newCount - oldCount;
-            any = true;
+            anyEmitted = true;
         }
 
-        return any ? sb.ToString() : null;
+        return anyEmitted ? sb.ToString() : null;
     }
 
     /// <summary>Selection covering all changed lines of one hunk.</summary>
     public static HashSet<(int, int)> SelectHunk(FileDiff diff, int hunkIndex)
-        => diff.Hunks[hunkIndex].Lines.Where(l => l.IsChange).Select(l => (hunkIndex, l.LineIndex)).ToHashSet();
+        => diff.Hunks[hunkIndex].Lines.Where(line => line.IsChange).Select(line => (hunkIndex, line.LineIndex)).ToHashSet();
 }

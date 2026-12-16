@@ -96,37 +96,37 @@ public static class ConflictParser
     }
 
     public static bool HasConflictMarkers(string content)
-        => SplitKeepEndings(content).Any(l => IsMarker(l.TrimEnd('\r', '\n'), '<'));
+        => SplitKeepEndings(content).Any(line => IsMarker(line.TrimEnd('\r', '\n'), '<'));
 
     public static string Compose(IEnumerable<ConflictSegment> segments)
     {
         var sb = new StringBuilder();
-        foreach (var s in segments)
+        foreach (var segment in segments)
         {
-            if (s is CommonSegment c) sb.Append(c.Text);
-            else if (s is ConflictBlock b) sb.Append(b.Resolved);
+            if (segment is CommonSegment common) sb.Append(common.Text);
+            else if (segment is ConflictBlock block) sb.Append(block.Resolved);
         }
         return sb.ToString();
     }
 
-    private static bool IsMarker(string line, char c)
+    private static bool IsMarker(string line, char character)
     {
         if (line.Length < 7) return false;
-        for (int i = 0; i < 7; i++) if (line[i] != c) return false;
+        for (int i = 0; i < 7; i++) if (line[i] != character) return false;
         return line.Length == 7 || line[7] == ' ';
     }
 
-    internal static IEnumerable<string> SplitKeepEndings(string s)
+    internal static IEnumerable<string> SplitKeepEndings(string text)
     {
         int start = 0;
-        for (int i = 0; i < s.Length; i++)
+        for (int i = 0; i < text.Length; i++)
         {
-            if (s[i] == '\n')
+            if (text[i] == '\n')
             {
-                yield return s.Substring(start, i - start + 1);
+                yield return text.Substring(start, i - start + 1);
                 start = i + 1;
             }
         }
-        if (start < s.Length) yield return s[start..];
+        if (start < text.Length) yield return text[start..];
     }
 }

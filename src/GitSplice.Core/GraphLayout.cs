@@ -51,7 +51,7 @@ public static class GraphLayout
             return lanes.Count - 1;
         }
 
-        foreach (var c in commits)
+        foreach (var commit in commits)
         {
             var segs = new List<GraphSegment>();
 
@@ -60,21 +60,21 @@ public static class GraphLayout
             var incoming = new List<int>();
             for (int i = 0; i < lanes.Count; i++)
             {
-                if (lanes[i] == c.Sha)
+                if (lanes[i] == commit.Sha)
                 {
                     incoming.Add(i);
                     if (node < 0) node = i;
                 }
             }
             bool hasIncoming = node >= 0;
-            if (!hasIncoming) node = Alloc(c.Sha);
+            if (!hasIncoming) node = Alloc(commit.Sha);
             int nodeColor = colors[node];
 
             // Top half: lanes coming from above.
             for (int i = 0; i < lanes.Count; i++)
             {
                 if (lanes[i] == null) continue;
-                if (lanes[i] == c.Sha)
+                if (lanes[i] == commit.Sha)
                 {
                     if (hasIncoming) segs.Add(new GraphSegment(i, node, GraphSegmentHalf.Top, colors[i]));
                 }
@@ -85,18 +85,18 @@ public static class GraphLayout
             }
 
             // Free merged-in lanes (except the node lane).
-            foreach (var i in incoming) if (i != node) lanes[i] = null;
+            foreach (var mergedLane in incoming) if (mergedLane != node) lanes[mergedLane] = null;
 
             // Assign parents.
             var parentLanes = new List<(int lane, int color)>();
-            if (c.Parents.Count == 0)
+            if (commit.Parents.Count == 0)
             {
                 lanes[node] = null;
             }
             else
             {
                 // First parent continues in the node lane unless it already has a lane.
-                var first = c.Parents[0];
+                var first = commit.Parents[0];
                 int existing = lanes.IndexOf(first);
                 if (existing >= 0 && existing < node)
                 {
@@ -118,17 +118,17 @@ public static class GraphLayout
                     parentLanes.Add((node, colors[node]));
                 }
 
-                for (int p = 1; p < c.Parents.Count; p++)
+                for (int p = 1; p < commit.Parents.Count; p++)
                 {
-                    var ps = c.Parents[p];
-                    int lane = lanes.IndexOf(ps);
-                    if (lane < 0) lane = Alloc(ps);
+                    var parentSha = commit.Parents[p];
+                    int lane = lanes.IndexOf(parentSha);
+                    if (lane < 0) lane = Alloc(parentSha);
                     parentLanes.Add((lane, colors[lane]));
                 }
             }
 
             // Bottom half: node to parents, other lanes straight down.
-            var parentLaneSet = new HashSet<int>(parentLanes.Select(p => p.lane));
+            var parentLaneSet = new HashSet<int>(parentLanes.Select(parent => parent.lane));
             foreach (var (lane, color) in parentLanes)
                 segs.Add(new GraphSegment(node, lane, GraphSegmentHalf.Bottom, lane == node ? nodeColor : color));
             for (int i = 0; i < lanes.Count; i++)
@@ -140,7 +140,7 @@ public static class GraphLayout
             foreach (var (lane, color) in parentLanes)
             {
                 if (lane == node) continue;
-                bool continuesFromTop = segs.Any(s => s.Half == GraphSegmentHalf.Top && s.FromLane == lane && s.ToLane == lane);
+                bool continuesFromTop = segs.Any(segment => segment.Half == GraphSegmentHalf.Top && segment.FromLane == lane && segment.ToLane == lane);
                 if (continuesFromTop)
                     segs.Add(new GraphSegment(lane, lane, GraphSegmentHalf.Bottom, color));
             }
@@ -153,13 +153,13 @@ public static class GraphLayout
             }
 
             int maxLane = node;
-            foreach (var s in segs) maxLane = Math.Max(maxLane, Math.Max(s.FromLane, s.ToLane));
+            foreach (var segment in segs) maxLane = Math.Max(maxLane, Math.Max(segment.FromLane, segment.ToLane));
 
             rows.Add(new GraphRow
             {
                 NodeLane = node,
                 NodeColor = nodeColor,
-                IsMerge = c.Parents.Count > 1,
+                IsMerge = commit.Parents.Count > 1,
                 Segments = segs,
                 LaneCount = maxLane + 1,
             });

@@ -147,20 +147,20 @@ public sealed class GitHubClient
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body = null, CancellationToken ct = default)
     {
-        using var req = new HttpRequestMessage(method, path);
-        if (body != null) req.Content = JsonContent.Create(body);
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(method, path);
+        if (body != null) request.Content = JsonContent.Create(body);
+        using var resp = await _http.SendAsync(request, ct).ConfigureAwait(false);
         var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
         {
-            string msg = text;
+            string errorMessage = text;
             try
             {
                 using var doc = JsonDocument.Parse(text);
-                if (doc.RootElement.TryGetProperty("message", out var m)) msg = m.GetString() ?? text;
+                if (doc.RootElement.TryGetProperty("message", out var error)) errorMessage = error.GetString() ?? text;
                 if (doc.RootElement.TryGetProperty("errors", out var errs) && errs.ValueKind == JsonValueKind.Array)
-                    msg += " " + string.Join("; ", errs.EnumerateArray().Select(e =>
-                        e.ValueKind == JsonValueKind.Object && e.TryGetProperty("message", out var em) ? em.GetString() : e.ToString()));
+                    errorMessage += " " + string.Join("; ", errs.EnumerateArray().Select(e =>
+                        e.ValueKind == JsonValueKind.Object && e.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : e.ToString()));
             }
             catch (JsonException) { }
             var hint = resp.StatusCode switch
@@ -170,7 +170,7 @@ public sealed class GitHubClient
                 HttpStatusCode.Forbidden => " (no permission, or API rate limit reached)",
                 _ => "",
             };
-            throw new GitHubException(resp.StatusCode, $"GitHub {(int)resp.StatusCode}: {msg}{hint}");
+            throw new GitHubException(resp.StatusCode, $"GitHub {(int)resp.StatusCode}: {errorMessage}{hint}");
         }
         if (typeof(T) == typeof(string)) return (T)(object)text;
         return JsonSerializer.Deserialize<T>(text, Json)!;
@@ -178,37 +178,37 @@ public sealed class GitHubClient
 
     public Task<GitHubUser> GetCurrentUserAsync() => SendAsync<GitHubUser>(HttpMethod.Get, "user");
 
-    public Task<GitHubRepoInfo> GetRepositoryAsync(GitHubRepoRef r) => SendAsync<GitHubRepoInfo>(HttpMethod.Get, $"repos/{r.FullName}");
+    public Task<GitHubRepoInfo> GetRepositoryAsync(GitHubRepoRef gitHubRepo) => SendAsync<GitHubRepoInfo>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}");
 
-    public Task<List<PullRequest>> ListPullRequestsAsync(GitHubRepoRef r, string state = "open")
-        => SendAsync<List<PullRequest>>(HttpMethod.Get, $"repos/{r.FullName}/pulls?state={state}&per_page=50&sort=updated&direction=desc");
+    public Task<List<PullRequest>> ListPullRequestsAsync(GitHubRepoRef gitHubRepo, string state = "open")
+        => SendAsync<List<PullRequest>>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}/pulls?state={state}&per_page=50&sort=updated&direction=desc");
 
-    public Task<PullRequest> GetPullRequestAsync(GitHubRepoRef r, int number)
-        => SendAsync<PullRequest>(HttpMethod.Get, $"repos/{r.FullName}/pulls/{number}");
+    public Task<PullRequest> GetPullRequestAsync(GitHubRepoRef gitHubRepo, int number)
+        => SendAsync<PullRequest>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}/pulls/{number}");
 
-    public Task<List<PullRequestFile>> GetPullRequestFilesAsync(GitHubRepoRef r, int number)
-        => SendAsync<List<PullRequestFile>>(HttpMethod.Get, $"repos/{r.FullName}/pulls/{number}/files?per_page=100");
+    public Task<List<PullRequestFile>> GetPullRequestFilesAsync(GitHubRepoRef gitHubRepo, int number)
+        => SendAsync<List<PullRequestFile>>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}/pulls/{number}/files?per_page=100");
 
-    public async Task<List<PullRequestComment>> GetAllCommentsAsync(GitHubRepoRef r, int number)
+    public async Task<List<PullRequestComment>> GetAllCommentsAsync(GitHubRepoRef gitHubRepo, int number)
     {
-        var issue = await SendAsync<List<PullRequestComment>>(HttpMethod.Get, $"repos/{r.FullName}/issues/{number}/comments?per_page=100").ConfigureAwait(false);
-        var review = await SendAsync<List<PullRequestComment>>(HttpMethod.Get, $"repos/{r.FullName}/pulls/{number}/comments?per_page=100").ConfigureAwait(false);
-        return issue.Concat(review).OrderBy(c => c.CreatedAt).ToList();
+        var issue = await SendAsync<List<PullRequestComment>>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}/issues/{number}/comments?per_page=100").ConfigureAwait(false);
+        var review = await SendAsync<List<PullRequestComment>>(HttpMethod.Get, $"repos/{gitHubRepo.FullName}/pulls/{number}/comments?per_page=100").ConfigureAwait(false);
+        return issue.Concat(review).OrderBy(comment => comment.CreatedAt).ToList();
     }
 
-    public Task<PullRequestComment> AddCommentAsync(GitHubRepoRef r, int number, string body)
-        => SendAsync<PullRequestComment>(HttpMethod.Post, $"repos/{r.FullName}/issues/{number}/comments", new { body });
+    public Task<PullRequestComment> AddCommentAsync(GitHubRepoRef gitHubRepo, int number, string body)
+        => SendAsync<PullRequestComment>(HttpMethod.Post, $"repos/{gitHubRepo.FullName}/issues/{number}/comments", new { body });
 
-    public Task<PullRequest> CreatePullRequestAsync(GitHubRepoRef r, string title, string head, string @base, string? body, bool draft)
-        => SendAsync<PullRequest>(HttpMethod.Post, $"repos/{r.FullName}/pulls", new { title, head, @base, body, draft });
+    public Task<PullRequest> CreatePullRequestAsync(GitHubRepoRef gitHubRepo, string title, string head, string @base, string? body, bool draft)
+        => SendAsync<PullRequest>(HttpMethod.Post, $"repos/{gitHubRepo.FullName}/pulls", new { title, head, @base, body, draft });
 
     /// <summary>method: merge, squash or rebase.</summary>
-    public Task<string> MergePullRequestAsync(GitHubRepoRef r, int number, string method, string? commitTitle = null)
-        => SendAsync<string>(HttpMethod.Put, $"repos/{r.FullName}/pulls/{number}/merge",
+    public Task<string> MergePullRequestAsync(GitHubRepoRef gitHubRepo, int number, string method, string? commitTitle = null)
+        => SendAsync<string>(HttpMethod.Put, $"repos/{gitHubRepo.FullName}/pulls/{number}/merge",
             commitTitle == null ? new { merge_method = method } : new { merge_method = method, commit_title = commitTitle });
 
-    public Task<string> ClosePullRequestAsync(GitHubRepoRef r, int number)
-        => SendAsync<string>(HttpMethod.Patch, $"repos/{r.FullName}/pulls/{number}", new { state = "closed" });
+    public Task<string> ClosePullRequestAsync(GitHubRepoRef gitHubRepo, int number)
+        => SendAsync<string>(HttpMethod.Patch, $"repos/{gitHubRepo.FullName}/pulls/{number}", new { state = "closed" });
 }
 
 public static class GitHubAuth
@@ -225,14 +225,14 @@ public static class GitHubAuth
             env["GCM_INTERACTIVE"] = "never";
             env["GIT_TERMINAL_PROMPT"] = "0";
         }
-        var r = await runner.RunAsync(workDir, new[] { "credential", "fill" }, new GitCallOptions
+        var result = await runner.RunAsync(workDir, new[] { "credential", "fill" }, new GitCallOptions
         {
             StdIn = "protocol=https\nhost=github.com\n\n",
             Environment = env,
             Quiet = true,
         }).ConfigureAwait(false);
-        if (!r.Success) return null;
-        foreach (var line in r.StdOut.Replace("\r", "").Split('\n'))
+        if (!result.Success) return null;
+        foreach (var line in result.StdOut.Replace("\r", "").Split('\n'))
             if (line.StartsWith("password=")) return line[9..];
         return null;
     }

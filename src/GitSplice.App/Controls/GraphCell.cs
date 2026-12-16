@@ -40,19 +40,19 @@ public sealed class GraphCell : Control
     {
         var row = Row;
         if (row == null) return;
-        var h = Bounds.Height;
-        var mid = h / 2;
+        var height = Bounds.Height;
+        var middleY = height / 2;
 
-        foreach (var s in row.Segments)
+        foreach (var segment in row.Segments)
         {
-            var pen = new Pen(Palette.Lanes[s.Color % Palette.Lanes.Length], 2);
-            double x1 = X(s.FromLane), x2 = X(s.ToLane);
+            var pen = new Pen(Palette.Lanes[segment.Color % Palette.Lanes.Length], 2);
+            double x1 = X(segment.FromLane), x2 = X(segment.ToLane);
             double y1, y2;
-            switch (s.Half)
+            switch (segment.Half)
             {
-                case GraphSegmentHalf.Top: y1 = 0; y2 = mid; break;
-                case GraphSegmentHalf.Bottom: y1 = mid; y2 = h; break;
-                default: y1 = 0; y2 = h; break;
+                case GraphSegmentHalf.Top: y1 = 0; y2 = middleY; break;
+                case GraphSegmentHalf.Bottom: y1 = middleY; y2 = height; break;
+                default: y1 = 0; y2 = height; break;
             }
             if (Math.Abs(x1 - x2) < 0.1)
             {
@@ -61,19 +61,19 @@ public sealed class GraphCell : Control
             else
             {
                 var geo = new StreamGeometry();
-                using (var g = geo.Open())
+                using (var context = geo.Open())
                 {
-                    g.BeginFigure(new Point(x1, y1), false);
-                    var cy = (y1 + y2) / 2;
-                    g.CubicBezierTo(new Point(x1, cy), new Point(x2, cy), new Point(x2, y2));
-                    g.EndFigure(false);
+                    context.BeginFigure(new Point(x1, y1), false);
+                    var controlY = (y1 + y2) / 2;
+                    context.CubicBezierTo(new Point(x1, controlY), new Point(x2, controlY), new Point(x2, y2));
+                    context.EndFigure(false);
                 }
                 ctx.DrawGeometry(null, pen, geo);
             }
         }
 
         var brush = Palette.Lanes[row.NodeColor % Palette.Lanes.Length];
-        var center = new Point(X(row.NodeLane), mid);
+        var center = new Point(X(row.NodeLane), middleY);
         if (IsHead)
         {
             ctx.DrawEllipse(Brushes.White, new Pen(brush, 2.5), center, 5.5, 5.5);

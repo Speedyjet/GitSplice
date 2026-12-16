@@ -82,18 +82,18 @@ public sealed partial class ConflictViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
-        var v = await _repo.GetConflictVersionsAsync(_file.Path);
-        OursLabel = v.OursLabel;
-        TheirsLabel = v.TheirsLabel;
-        if (v.WorkingCopy == null || v.Ours == null || v.Theirs == null)
+        var versions = await _repo.GetConflictVersionsAsync(_file.Path);
+        OursLabel = versions.OursLabel;
+        TheirsLabel = versions.TheirsLabel;
+        if (versions.WorkingCopy == null || versions.Ours == null || versions.Theirs == null)
         {
             HasTextConflicts = false;
             Info = $"This is a '{Kind}' conflict: one side deleted the file. Choose which side to keep.";
             return;
         }
-        _segments = ConflictParser.Parse(v.WorkingCopy);
-        foreach (var b in _segments.OfType<ConflictBlock>())
-            Blocks.Add(new ConflictBlockViewModel(b, Recompute));
+        _segments = ConflictParser.Parse(versions.WorkingCopy);
+        foreach (var block in _segments.OfType<ConflictBlock>())
+            Blocks.Add(new ConflictBlockViewModel(block, Recompute));
         HasTextConflicts = Blocks.Count > 0;
         Info = HasTextConflicts
             ? $"{Blocks.Count} conflicting region(s). Pick a side for each, or edit the result directly."
@@ -103,7 +103,7 @@ public sealed partial class ConflictViewModel : ObservableObject
 
     private void Recompute()
     {
-        var unresolved = Blocks.Count(b => b.Choice == ConflictChoice.Unresolved);
+        var unresolved = Blocks.Count(block => block.Choice == ConflictChoice.Unresolved);
         if (unresolved == 0 && Blocks.Count > 0)
         {
             _updatingResult = true;
@@ -115,14 +115,14 @@ public sealed partial class ConflictViewModel : ObservableObject
         {
             // Show the working copy with markers for unresolved regions.
             var preview = new System.Text.StringBuilder();
-            foreach (var s in _segments)
+            foreach (var segment in _segments)
             {
-                if (s is CommonSegment c) preview.Append(c.Text);
-                else if (s is ConflictBlock b)
+                if (segment is CommonSegment common) preview.Append(common.Text);
+                else if (segment is ConflictBlock block)
                 {
-                    if (b.Choice != ConflictChoice.Unresolved) preview.Append(b.Resolved);
-                    else preview.Append("<<<<<<< ").Append(b.OursLabel).Append('\n').Append(b.Ours)
-                                .Append("=======\n").Append(b.Theirs).Append(">>>>>>> ").Append(b.TheirsLabel).Append('\n');
+                    if (block.Choice != ConflictChoice.Unresolved) preview.Append(block.Resolved);
+                    else preview.Append("<<<<<<< ").Append(block.OursLabel).Append('\n').Append(block.Ours)
+                                .Append("=======\n").Append(block.Theirs).Append(">>>>>>> ").Append(block.TheirsLabel).Append('\n');
                 }
             }
             _updatingResult = true;
@@ -137,7 +137,7 @@ public sealed partial class ConflictViewModel : ObservableObject
     /// <summary>Warn when the resolution keeps nothing of the commit being replayed (git would then drop it).</summary>
     private void UpdateWarning()
     {
-        var allOurs = Blocks.Count > 0 && Blocks.All(b => b.Choice is ConflictChoice.Ours or ConflictChoice.Base);
+        var allOurs = Blocks.Count > 0 && Blocks.All(block => block.Choice is ConflictChoice.Ours or ConflictChoice.Base);
         HasWarning = allOurs && _repo.OursDiscardsYourCommit;
         Warning = HasWarning
             ? $"Every region keeps \"{OursLabel}\". Your commit's change to this file is thrown away — if this is its only change, git drops the whole commit."
@@ -152,10 +152,10 @@ public sealed partial class ConflictViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AllOurs() { foreach (var b in Blocks) b.Choice = ConflictChoice.Ours; }
+    private void AllOurs() { foreach (var block in Blocks) block.Choice = ConflictChoice.Ours; }
 
     [RelayCommand]
-    private void AllTheirs() { foreach (var b in Blocks) b.Choice = ConflictChoice.Theirs; }
+    private void AllTheirs() { foreach (var block in Blocks) block.Choice = ConflictChoice.Theirs; }
 
     [RelayCommand]
     private async Task SaveAsync()
@@ -203,9 +203,9 @@ public sealed partial class ConflictViewModel : ObservableObject
     private async Task MergeToolAsync()
     {
         Info = "Waiting for the external merge tool to close…";
-        var r = await _repo.RunMergeToolAsync(_file.Path);
-        Info = r.Success ? "Merge tool finished." : "Merge tool: " + r.Message;
-        if (r.Success) { Saved = true; CloseRequested?.Invoke(); }
+        var result = await _repo.RunMergeToolAsync(_file.Path);
+        Info = result.Success ? "Merge tool finished." : "Merge tool: " + result.Message;
+        if (result.Success) { Saved = true; CloseRequested?.Invoke(); }
     }
 
     public event Action? CloseRequested;

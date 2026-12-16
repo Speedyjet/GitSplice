@@ -29,11 +29,11 @@ public sealed partial class Repository
     {
         runner ??= new GitRunner();
         if (!Directory.Exists(path)) throw new DirectoryNotFoundException($"Folder not found: {path}");
-        var r = await runner.RunAsync(path,
+        var result = await runner.RunAsync(path,
             new[] { "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir" },
             new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        if (!r.Success) throw new GitException(r);
-        var lines = r.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (!result.Success) throw new GitException(result);
+        var lines = result.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length < 3) throw new InvalidOperationException($"'{path}' is not inside a git working tree.");
         return new Repository(PathUtil.Normalize(lines[0]), PathUtil.Normalize(lines[1]), PathUtil.Normalize(lines[2]), runner);
     }
@@ -45,8 +45,8 @@ public sealed partial class Repository
         var args = new List<string> { "init" };
         if (!string.IsNullOrWhiteSpace(initialBranch)) { args.Add("-b"); args.Add(initialBranch!); }
         args.Add(path);
-        var r = await runner.RunAsync(path, args).ConfigureAwait(false);
-        if (!r.Success) throw new GitException(r);
+        var result = await runner.RunAsync(path, args).ConfigureAwait(false);
+        if (!result.Success) throw new GitException(result);
         return await OpenAsync(path, runner).ConfigureAwait(false);
     }
 
@@ -55,8 +55,8 @@ public sealed partial class Repository
         runner ??= new GitRunner();
         var parent = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
         Directory.CreateDirectory(parent);
-        var r = await runner.RunAsync(parent, new[] { "clone", "--progress", url, path }, ct).ConfigureAwait(false);
-        if (!r.Success) throw new GitException(r);
+        var result = await runner.RunAsync(parent, new[] { "clone", "--progress", url, path }, ct).ConfigureAwait(false);
+        if (!result.Success) throw new GitException(result);
         return await OpenAsync(path, runner).ConfigureAwait(false);
     }
 
@@ -67,16 +67,16 @@ public sealed partial class Repository
 
     internal async Task<GitResult> RunAsync(params string[] args)
     {
-        var r = await Runner.RunAsync(WorkTree, args).ConfigureAwait(false);
-        if (!r.Success) throw new GitException(r);
-        return r;
+        var result = await Runner.RunAsync(WorkTree, args).ConfigureAwait(false);
+        if (!result.Success) throw new GitException(result);
+        return result;
     }
 
     internal async Task<GitResult> RunAsync(IEnumerable<string> args, GitCallOptions options, CancellationToken ct = default)
     {
-        var r = await Runner.RunAsync(WorkTree, args, options, ct).ConfigureAwait(false);
-        if (!r.Success) throw new GitException(r);
-        return r;
+        var result = await Runner.RunAsync(WorkTree, args, options, ct).ConfigureAwait(false);
+        if (!result.Success) throw new GitException(result);
+        return result;
     }
 
     internal Task<GitResult> TryRunAsync(params string[] args)
@@ -94,8 +94,8 @@ public sealed partial class Repository
 
     public async Task<string?> GetConfigAsync(string key)
     {
-        var r = await TryQueryAsync("config", "--get", key).ConfigureAwait(false);
-        return r.Success ? r.StdOut.Trim() : null;
+        var result = await TryQueryAsync("config", "--get", key).ConfigureAwait(false);
+        return result.Success ? result.StdOut.Trim() : null;
     }
 
     public Task SetConfigAsync(string key, string value) => RunAsync("config", key, value);
@@ -124,46 +124,46 @@ public sealed partial class Repository
         }
     }
 
-    public async Task<string?> ResolveAsync(string rev)
+    public async Task<string?> ResolveAsync(string revision)
     {
-        var r = await TryQueryAsync("rev-parse", "--verify", "--quiet", rev + "^{commit}").ConfigureAwait(false);
-        return r.Success ? r.StdOut.Trim() : null;
+        var result = await TryQueryAsync("rev-parse", "--verify", "--quiet", revision + "^{commit}").ConfigureAwait(false);
+        return result.Success ? result.StdOut.Trim() : null;
     }
 
     public async Task<string?> GetCurrentBranchAsync()
     {
-        var r = await TryQueryAsync("symbolic-ref", "--quiet", "--short", "HEAD").ConfigureAwait(false);
-        return r.Success ? r.StdOut.Trim() : null;
+        var result = await TryQueryAsync("symbolic-ref", "--quiet", "--short", "HEAD").ConfigureAwait(false);
+        return result.Success ? result.StdOut.Trim() : null;
     }
 
     public async Task<bool> IsAncestorAsync(string ancestor, string descendant)
     {
-        var r = await TryQueryAsync("merge-base", "--is-ancestor", ancestor, descendant).ConfigureAwait(false);
-        return r.ExitCode == 0;
+        var result = await TryQueryAsync("merge-base", "--is-ancestor", ancestor, descendant).ConfigureAwait(false);
+        return result.ExitCode == 0;
     }
 
     /// <summary>Local branches whose history contains the commit.</summary>
     public async Task<List<string>> GetBranchesContainingAsync(string sha)
     {
-        var r = await TryQueryAsync("branch", "--contains", sha, "--format=%(refname:short)").ConfigureAwait(false);
-        return r.Success ? r.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
+        var result = await TryQueryAsync("branch", "--contains", sha, "--format=%(refname:short)").ConfigureAwait(false);
+        return result.Success ? result.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
     }
 
-    public async Task<string?> MergeBaseAsync(string a, string b)
+    public async Task<string?> MergeBaseAsync(string first, string second)
     {
-        var r = await TryQueryAsync("merge-base", a, b).ConfigureAwait(false);
-        return r.Success ? r.StdOut.Trim() : null;
+        var result = await TryQueryAsync("merge-base", first, second).ConfigureAwait(false);
+        return result.Success ? result.StdOut.Trim() : null;
     }
 
     /// <summary>Cheap fingerprint of repository state used to detect external changes.</summary>
     public string GetStateFingerprint()
     {
-        long Stamp(string p)
+        long Stamp(string path)
         {
             try
             {
-                if (File.Exists(p)) return File.GetLastWriteTimeUtc(p).Ticks ^ new FileInfo(p).Length;
-                if (Directory.Exists(p)) return Directory.GetLastWriteTimeUtc(p).Ticks;
+                if (File.Exists(path)) return File.GetLastWriteTimeUtc(path).Ticks ^ new FileInfo(path).Length;
+                if (Directory.Exists(path)) return Directory.GetLastWriteTimeUtc(path).Ticks;
             }
             catch { }
             return 0;

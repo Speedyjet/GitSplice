@@ -18,8 +18,8 @@ public sealed partial class WorktreeAddViewModel : ObservableObject
         _repo = repo;
         _local = local;
         _remote = remote;
-        StartPoints = local.Select(r => r.Name).Concat(remote.Select(r => r.Name)).ToList();
-        AvailableBranches = local.Where(r => r.WorktreePath == null).Select(r => r.Name).ToList();
+        StartPoints = local.Select(gitRef => gitRef.Name).Concat(remote.Select(gitRef => gitRef.Name)).ToList();
+        AvailableBranches = local.Where(gitRef => gitRef.WorktreePath == null).Select(gitRef => gitRef.Name).ToList();
 
         if (sourceCommit != null)
         {
@@ -42,7 +42,7 @@ public sealed partial class WorktreeAddViewModel : ObservableObject
         else
         {
             _mode = WorktreeMode.NewBranch;
-            _startPoint = sourceRef?.Name ?? local.FirstOrDefault(r => r.IsHead)?.Name ?? "HEAD";
+            _startPoint = sourceRef?.Name ?? local.FirstOrDefault(gitRef => gitRef.IsHead)?.Name ?? "HEAD";
         }
         _existingBranch ??= AvailableBranches.FirstOrDefault();
         UpdateSuggestedPath();
@@ -96,7 +96,7 @@ public sealed partial class WorktreeAddViewModel : ObservableObject
     partial void OnExistingBranchChanged(string? value) { UpdateSuggestedPath(); Validate(); }
     partial void OnStartPointChanged(string? value)
     {
-        if (_remote.Any(r => r.Name == value)) Track = true;
+        if (_remote.Any(gitRef => gitRef.Name == value)) Track = true;
         UpdateSuggestedPath();
         Validate();
     }
@@ -123,16 +123,16 @@ public sealed partial class WorktreeAddViewModel : ObservableObject
 
     private void Validate()
     {
-        string err = "";
-        if (string.IsNullOrWhiteSpace(Path)) err = "Choose a folder for the worktree.";
-        else if (Directory.Exists(Path) && Directory.EnumerateFileSystemEntries(Path).Any()) err = "The folder exists and is not empty.";
-        else if (Mode == WorktreeMode.NewBranch && string.IsNullOrWhiteSpace(NewBranch)) err = "Enter a name for the new branch.";
-        else if (Mode == WorktreeMode.NewBranch && _local.Any(r => r.Name == NewBranch?.Trim())) err = $"Branch '{NewBranch}' already exists — choose 'Existing branch'.";
-        else if (Mode == WorktreeMode.NewBranch && NewBranch!.Any(char.IsWhiteSpace)) err = "Branch names cannot contain spaces.";
-        else if (Mode == WorktreeMode.ExistingBranch && string.IsNullOrWhiteSpace(ExistingBranch)) err = "All local branches are already checked out in a worktree.";
-        else if (Mode != WorktreeMode.ExistingBranch && string.IsNullOrWhiteSpace(StartPoint)) err = "Choose a start point.";
-        Error = err;
-        IsValid = err.Length == 0;
+        string problem = "";
+        if (string.IsNullOrWhiteSpace(Path)) problem = "Choose a folder for the worktree.";
+        else if (Directory.Exists(Path) && Directory.EnumerateFileSystemEntries(Path).Any()) problem = "The folder exists and is not empty.";
+        else if (Mode == WorktreeMode.NewBranch && string.IsNullOrWhiteSpace(NewBranch)) problem = "Enter a name for the new branch.";
+        else if (Mode == WorktreeMode.NewBranch && _local.Any(gitRef => gitRef.Name == NewBranch?.Trim())) problem = $"Branch '{NewBranch}' already exists — choose 'Existing branch'.";
+        else if (Mode == WorktreeMode.NewBranch && NewBranch!.Any(char.IsWhiteSpace)) problem = "Branch names cannot contain spaces.";
+        else if (Mode == WorktreeMode.ExistingBranch && string.IsNullOrWhiteSpace(ExistingBranch)) problem = "All local branches are already checked out in a worktree.";
+        else if (Mode != WorktreeMode.ExistingBranch && string.IsNullOrWhiteSpace(StartPoint)) problem = "Choose a start point.";
+        Error = problem;
+        IsValid = problem.Length == 0;
     }
 
     public void SetPathFromBrowse(string folder)
@@ -150,7 +150,7 @@ public sealed partial class WorktreeAddViewModel : ObservableObject
             Path = Path.Trim(),
             NewBranch = NewBranch!.Trim(),
             CommitIsh = StartPoint,
-            Track = Track && _remote.Any(r => r.Name == StartPoint),
+            Track = Track && _remote.Any(gitRef => gitRef.Name == StartPoint),
             Lock = Lock,
             LockReason = LockReason,
         },

@@ -11,27 +11,27 @@ public sealed class AssertException(string message) : Exception(message);
 
 public static class Assert
 {
-    public static void True(bool cond, string? msg = null) { if (!cond) throw new AssertException(msg ?? "Expected true"); }
-    public static void False(bool cond, string? msg = null) { if (cond) throw new AssertException(msg ?? "Expected false"); }
-    public static void Equal<T>(T expected, T actual, string? msg = null)
+    public static void True(bool cond, string? message = null) { if (!cond) throw new AssertException(message ?? "Expected true"); }
+    public static void False(bool cond, string? message = null) { if (cond) throw new AssertException(message ?? "Expected false"); }
+    public static void Equal<T>(T expected, T actual, string? message = null)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
-            throw new AssertException($"{msg}{(msg != null ? ": " : "")}expected <{expected}> but was <{actual}>");
+            throw new AssertException($"{message}{(message != null ? ": " : "")}expected <{expected}> but was <{actual}>");
     }
-    public static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual, string? msg = null)
+    public static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual, string? message = null)
     {
-        var e = expected.ToList(); var a = actual.ToList();
-        if (!e.SequenceEqual(a))
-            throw new AssertException($"{msg}{(msg != null ? ": " : "")}expected [{string.Join(", ", e)}] but was [{string.Join(", ", a)}]");
+        var expectedList = expected.ToList(); var actualList = actual.ToList();
+        if (!expectedList.SequenceEqual(actualList))
+            throw new AssertException($"{message}{(message != null ? ": " : "")}expected [{string.Join(", ", expectedList)}] but was [{string.Join(", ", actualList)}]");
     }
-    public static void Contains(string needle, string hay)
+    public static void Contains(string needle, string haystack)
     {
-        if (!hay.Contains(needle)) throw new AssertException($"Expected to find <{needle}> in <{hay}>");
+        if (!haystack.Contains(needle)) throw new AssertException($"Expected to find <{needle}> in <{haystack}>");
     }
-    public static void NotNull(object? o, string? msg = null) { if (o == null) throw new AssertException(msg ?? "Expected non-null"); }
-    public static async Task ThrowsAsync<T>(Func<Task> f) where T : Exception
+    public static void NotNull(object? value, string? message = null) { if (value == null) throw new AssertException(message ?? "Expected non-null"); }
+    public static async Task ThrowsAsync<T>(Func<Task> action) where T : Exception
     {
-        try { await f(); }
+        try { await action(); }
         catch (T) { return; }
         throw new AssertException($"Expected {typeof(T).Name}");
     }
@@ -51,50 +51,50 @@ public sealed class TempRepo : IDisposable
         var root = Path.Combine(Path.GetTempPath(), "gitsplice-tests", Guid.NewGuid().ToString("N")[..10]);
         var dir = Path.Combine(root, "repo");
         Directory.CreateDirectory(dir);
-        var t = new TempRepo(root);
-        t.Repo = await Repository.InitAsync(dir, "main", t.Runner);
-        await t.Git("config", "user.name", "Test User");
-        await t.Git("config", "user.email", "test@example.com");
-        await t.Git("config", "commit.gpgsign", "false");
-        await t.Git("config", "core.autocrlf", "false");
-        return t;
+        var testRepo = new TempRepo(root);
+        testRepo.Repo = await Repository.InitAsync(dir, "main", testRepo.Runner);
+        await testRepo.Git("config", "user.name", "Test User");
+        await testRepo.Git("config", "user.email", "test@example.com");
+        await testRepo.Git("config", "commit.gpgsign", "false");
+        await testRepo.Git("config", "core.autocrlf", "false");
+        return testRepo;
     }
 
     public string Dir => Repo.WorkTree;
 
     public async Task<string> Git(params string[] args)
     {
-        var r = await Runner.RunAsync(Dir, args, new GitCallOptions { Quiet = true });
-        if (!r.Success) throw new GitException(r);
-        return r.StdOut.Trim();
+        var result = await Runner.RunAsync(Dir, args, new GitCallOptions { Quiet = true });
+        if (!result.Success) throw new GitException(result);
+        return result.StdOut.Trim();
     }
 
-    public void Write(string rel, string content)
+    public void Write(string relativePath, string content)
     {
-        var p = Path.Combine(Dir, rel);
-        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-        File.WriteAllText(p, content);
+        var fullPath = Path.Combine(Dir, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        File.WriteAllText(fullPath, content);
     }
 
-    public string Read(string rel) => File.ReadAllText(Path.Combine(Dir, rel));
+    public string Read(string relativePath) => File.ReadAllText(Path.Combine(Dir, relativePath));
 
-    public async Task<string> CommitFile(string rel, string content, string message)
+    public async Task<string> CommitFile(string relativePath, string content, string message)
     {
-        Write(rel, content);
-        await Git("add", "--", rel);
+        Write(relativePath, content);
+        await Git("add", "--", relativePath);
         await Git("commit", "-q", "-m", message);
         return await Git("rev-parse", "HEAD");
     }
 
-    public async Task<List<string>> Subjects(string rev = "HEAD")
-        => (await Git("log", "--format=%s", rev)).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+    public async Task<List<string>> Subjects(string revision = "HEAD")
+        => (await Git("log", "--format=%s", revision)).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
 
     public void Dispose()
     {
         try
         {
-            foreach (var f in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
-                File.SetAttributes(f, FileAttributes.Normal);
+            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
             Directory.Delete(Root, true);
         }
         catch { }
@@ -107,26 +107,26 @@ public static class Program
     {
         var filter = args.FirstOrDefault();
         var tests = typeof(Program).Assembly.GetTypes()
-            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-            .Where(m => m.GetCustomAttribute<TestAttribute>() != null)
-            .Where(m => filter == null || $"{m.DeclaringType!.Name}.{m.Name}".Contains(filter, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(m => m.DeclaringType!.Name).ThenBy(m => m.Name)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.GetCustomAttribute<TestAttribute>() != null)
+            .Where(method => filter == null || $"{method.DeclaringType!.Name}.{method.Name}".Contains(filter, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(method => method.DeclaringType!.Name).ThenBy(method => method.Name)
             .ToList();
 
         int passed = 0, failed = 0;
-        foreach (var m in tests)
+        foreach (var method in tests)
         {
-            var name = $"{m.DeclaringType!.Name}.{m.Name}";
+            var name = $"{method.DeclaringType!.Name}.{method.Name}";
             try
             {
-                var result = m.Invoke(null, null);
+                var result = method.Invoke(null, null);
                 if (result is Task task) await task;
                 passed++;
                 Console.WriteLine($"  PASS  {name}");
             }
             catch (Exception ex)
             {
-                var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                var inner = ex is TargetInvocationException invocationError && invocationError.InnerException != null ? invocationError.InnerException : ex;
                 failed++;
                 Console.WriteLine($"  FAIL  {name}\n        {inner.GetType().Name}: {inner.Message.Replace("\n", "\n        ")}");
                 if (inner is not AssertException)

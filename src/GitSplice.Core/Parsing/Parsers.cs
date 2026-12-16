@@ -12,28 +12,28 @@ internal static class LogParser
         var list = new List<CommitInfo>();
         foreach (var raw in output.Split('\x1e'))
         {
-            var rec = raw.Trim('\n', '\r');
-            if (rec.Length == 0) continue;
-            var f = rec.Split('\x1f');
-            if (f.Length < 8) continue;
+            var record = raw.Trim('\n', '\r');
+            if (record.Length == 0) continue;
+            var fields = record.Split('\x1f');
+            if (fields.Length < 8) continue;
             list.Add(new CommitInfo
             {
-                Sha = f[0],
-                Parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries),
-                AuthorName = f[2],
-                AuthorEmail = f[3],
-                AuthorDate = FromUnix(f[4]),
-                CommitterName = f[5],
-                CommitDate = FromUnix(f[6]),
-                Subject = f[7],
+                Sha = fields[0],
+                Parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                AuthorName = fields[2],
+                AuthorEmail = fields[3],
+                AuthorDate = FromUnix(fields[4]),
+                CommitterName = fields[5],
+                CommitDate = FromUnix(fields[6]),
+                Subject = fields[7],
             });
         }
         return list;
     }
 
-    public static DateTimeOffset FromUnix(string s)
-        => long.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var t)
-            ? DateTimeOffset.FromUnixTimeSeconds(t).ToLocalTime()
+    public static DateTimeOffset FromUnix(string unixSeconds)
+        => long.TryParse(unixSeconds.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds)
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds).ToLocalTime()
             : default;
 }
 
@@ -44,22 +44,22 @@ internal static class StatusParser
     {
         var tokens = output.Split('\0');
         var files = new List<FileStatusEntry>();
-        string? head = null, oid = null, upstream = null;
+        string? head = null, headOid = null, upstream = null;
         int ahead = 0, behind = 0;
 
         for (int i = 0; i < tokens.Length; i++)
         {
-            var t = tokens[i];
-            if (t.Length == 0) continue;
-            switch (t[0])
+            var token = tokens[i];
+            if (token.Length == 0) continue;
+            switch (token[0])
             {
                 case '#':
-                    if (t.StartsWith("# branch.oid ")) oid = t[13..];
-                    else if (t.StartsWith("# branch.head ")) head = t[14..];
-                    else if (t.StartsWith("# branch.upstream ")) upstream = t[18..];
-                    else if (t.StartsWith("# branch.ab "))
+                    if (token.StartsWith("# branch.oid ")) headOid = token[13..];
+                    else if (token.StartsWith("# branch.head ")) head = token[14..];
+                    else if (token.StartsWith("# branch.upstream ")) upstream = token[18..];
+                    else if (token.StartsWith("# branch.ab "))
                     {
-                        var parts = t[12..].Split(' ');
+                        var parts = token[12..].Split(' ');
                         if (parts.Length == 2)
                         {
                             int.TryParse(parts[0].TrimStart('+'), out ahead);
@@ -69,56 +69,56 @@ internal static class StatusParser
                     break;
                 case '1':
                 {
-                    var f = t.Split(' ', 9);
-                    if (f.Length < 9) break;
+                    var fields = token.Split(' ', 9);
+                    if (fields.Length < 9) break;
                     files.Add(new FileStatusEntry
                     {
-                        Index = f[1][0], WorkTree = f[1][1],
-                        IsSubmodule = f[2].StartsWith('S'),
-                        Path = f[8],
+                        Index = fields[1][0], WorkTree = fields[1][1],
+                        IsSubmodule = fields[2].StartsWith('S'),
+                        Path = fields[8],
                     });
                     break;
                 }
                 case '2':
                 {
-                    var f = t.Split(' ', 10);
-                    if (f.Length < 10) break;
+                    var fields = token.Split(' ', 10);
+                    if (fields.Length < 10) break;
                     var orig = i + 1 < tokens.Length ? tokens[++i] : null;
                     files.Add(new FileStatusEntry
                     {
-                        Index = f[1][0], WorkTree = f[1][1],
-                        IsSubmodule = f[2].StartsWith('S'),
-                        Path = f[9], OrigPath = orig,
+                        Index = fields[1][0], WorkTree = fields[1][1],
+                        IsSubmodule = fields[2].StartsWith('S'),
+                        Path = fields[9], OrigPath = orig,
                     });
                     break;
                 }
                 case 'u':
                 {
-                    var f = t.Split(' ', 11);
-                    if (f.Length < 11) break;
+                    var fields = token.Split(' ', 11);
+                    if (fields.Length < 11) break;
                     files.Add(new FileStatusEntry
                     {
-                        Index = f[1][0], WorkTree = f[1][1],
-                        IsConflict = true, ConflictCode = f[1],
-                        IsSubmodule = f[2].StartsWith('S'),
-                        Path = f[10],
+                        Index = fields[1][0], WorkTree = fields[1][1],
+                        IsConflict = true, ConflictCode = fields[1],
+                        IsSubmodule = fields[2].StartsWith('S'),
+                        Path = fields[10],
                     });
                     break;
                 }
                 case '?':
-                    files.Add(new FileStatusEntry { Path = t[2..], IsUntracked = true, Index = '?', WorkTree = '?' });
+                    files.Add(new FileStatusEntry { Path = token[2..], IsUntracked = true, Index = '?', WorkTree = '?' });
                     break;
                 case '!':
-                    files.Add(new FileStatusEntry { Path = t[2..], IsIgnored = true, Index = '!', WorkTree = '!' });
+                    files.Add(new FileStatusEntry { Path = token[2..], IsIgnored = true, Index = '!', WorkTree = '!' });
                     break;
             }
         }
 
         return new RepositoryStatus
         {
-            BranchHead = head, HeadSha = oid, Upstream = upstream,
+            BranchHead = head, HeadSha = headOid, Upstream = upstream,
             Ahead = ahead, Behind = behind,
-            Files = files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList(),
+            Files = files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList(),
         };
     }
 }
@@ -133,11 +133,11 @@ internal static class RefParser
         var list = new List<GitRef>();
         foreach (var raw in output.Split('\x1e'))
         {
-            var rec = raw.Trim('\n', '\r');
-            if (rec.Length == 0) continue;
-            var f = rec.Split('\x1f');
-            if (f.Length < 9) continue;
-            var full = f[0];
+            var record = raw.Trim('\n', '\r');
+            if (record.Length == 0) continue;
+            var fields = record.Split('\x1f');
+            if (fields.Length < 9) continue;
+            var full = fields[0];
             RefKind kind; string name;
             if (full.StartsWith("refs/heads/")) { kind = RefKind.LocalBranch; name = full[11..]; }
             else if (full.StartsWith("refs/remotes/")) { kind = RefKind.RemoteBranch; name = full[13..]; }
@@ -148,7 +148,7 @@ internal static class RefParser
             if (kind == RefKind.RemoteBranch && name.EndsWith("/HEAD")) continue; // symbolic origin/HEAD
 
             int ahead = 0, behind = 0; bool gone = false;
-            var track = f[4];
+            var track = fields[4];
             if (track == "gone") gone = true;
             else
             {
@@ -157,19 +157,19 @@ internal static class RefParser
                 behind = TextParsing.NumberAfter(track, "behind") ?? 0;
             }
 
-            var wt = string.IsNullOrEmpty(f[6]) ? null : PathUtil.Normalize(f[6]);
+            var worktree = string.IsNullOrEmpty(fields[6]) ? null : PathUtil.Normalize(fields[6]);
             list.Add(new GitRef
             {
                 FullName = full,
                 Name = name,
                 Kind = kind,
-                Sha = string.IsNullOrEmpty(f[2]) ? f[1] : f[2],
-                Upstream = string.IsNullOrEmpty(f[3]) ? null : f[3],
+                Sha = string.IsNullOrEmpty(fields[2]) ? fields[1] : fields[2],
+                Upstream = string.IsNullOrEmpty(fields[3]) ? null : fields[3],
                 Ahead = ahead, Behind = behind, UpstreamGone = gone,
-                IsHead = f[5] == "*",
-                WorktreePath = wt,
-                CommitDate = LogParser.FromUnix(f[7]),
-                Subject = f[8],
+                IsHead = fields[5] == "*",
+                WorktreePath = worktree,
+                CommitDate = LogParser.FromUnix(fields[7]),
+                Subject = fields[8],
             });
         }
         return list;
@@ -183,38 +183,38 @@ internal static class WorktreeParser
     {
         var lines = nulSeparated ? output.Split('\0') : output.Replace("\r\n", "\n").Split('\n');
         var result = new List<WorktreeInfo>();
-        Dictionary<string, string?>? cur = null;
+        Dictionary<string, string?>? current = null;
 
         void Flush()
         {
-            if (cur == null || !cur.ContainsKey("worktree")) { cur = null; return; }
-            var branch = cur.GetValueOrDefault("branch");
+            if (current == null || !current.ContainsKey("worktree")) { current = null; return; }
+            var branch = current.GetValueOrDefault("branch");
             if (branch != null && branch.StartsWith("refs/heads/")) branch = branch[11..];
             result.Add(new WorktreeInfo
             {
-                Path = PathUtil.Normalize(cur["worktree"]!),
-                HeadSha = cur.GetValueOrDefault("HEAD"),
+                Path = PathUtil.Normalize(current["worktree"]!),
+                HeadSha = current.GetValueOrDefault("HEAD"),
                 Branch = branch,
-                IsDetached = cur.ContainsKey("detached"),
-                IsBare = cur.ContainsKey("bare"),
-                IsLocked = cur.ContainsKey("locked"),
-                LockReason = cur.GetValueOrDefault("locked"),
-                IsPrunable = cur.ContainsKey("prunable"),
-                PrunableReason = cur.GetValueOrDefault("prunable"),
+                IsDetached = current.ContainsKey("detached"),
+                IsBare = current.ContainsKey("bare"),
+                IsLocked = current.ContainsKey("locked"),
+                LockReason = current.GetValueOrDefault("locked"),
+                IsPrunable = current.ContainsKey("prunable"),
+                PrunableReason = current.GetValueOrDefault("prunable"),
                 IsMain = result.Count == 0,
             });
-            cur = null;
+            current = null;
         }
 
         foreach (var line in lines)
         {
             if (line.Length == 0) { Flush(); continue; }
-            cur ??= new Dictionary<string, string?>();
-            var sp = line.IndexOf(' ');
-            var key = sp < 0 ? line : line[..sp];
-            var value = sp < 0 ? null : line[(sp + 1)..];
-            if (key == "worktree" && cur.ContainsKey("worktree")) { Flush(); cur = new(); }
-            cur[key] = value;
+            current ??= new Dictionary<string, string?>();
+            var spaceIndex = line.IndexOf(' ');
+            var key = spaceIndex < 0 ? line : line[..spaceIndex];
+            var value = spaceIndex < 0 ? null : line[(spaceIndex + 1)..];
+            if (key == "worktree" && current.ContainsKey("worktree")) { Flush(); current = new(); }
+            current[key] = value;
         }
         Flush();
         return result;
@@ -226,11 +226,11 @@ internal static class NameStatusParser
     /// <summary>Parses `--name-status -z` output.</summary>
     public static List<ChangedFile> Parse(string output)
     {
-        var t = output.Split('\0');
+        var fields = output.Split('\0');
         var list = new List<ChangedFile>();
-        for (int i = 0; i < t.Length; i++)
+        for (int i = 0; i < fields.Length; i++)
         {
-            var status = t[i].Trim('\n');
+            var status = fields[i].Trim('\n');
             if (status.Length == 0) continue;
             // diff-tree may print the commit sha first when --no-commit-id is missing; skip 40-hex tokens.
             if (status.Length >= 40 && status.All(Uri.IsHexDigit)) continue;
@@ -238,15 +238,15 @@ internal static class NameStatusParser
             int.TryParse(status.Length > 1 ? status[1..] : "0", out var score);
             if (kindChar is 'R' or 'C')
             {
-                if (i + 2 >= t.Length) break;
-                var oldPath = t[++i];
-                var newPath = t[++i];
+                if (i + 2 >= fields.Length) break;
+                var oldPath = fields[++i];
+                var newPath = fields[++i];
                 list.Add(new ChangedFile(kindChar == 'R' ? ChangeKind.Renamed : ChangeKind.Copied, newPath, oldPath, score));
             }
             else
             {
-                if (i + 1 >= t.Length) break;
-                var path = t[++i];
+                if (i + 1 >= fields.Length) break;
+                var path = fields[++i];
                 var kind = kindChar switch
                 {
                     'A' => ChangeKind.Added,
@@ -268,23 +268,23 @@ public static class PathUtil
     public static string Normalize(string path)
     {
         if (string.IsNullOrEmpty(path)) return path;
-        var p = path.Replace('/', Path.DirectorySeparatorChar);
-        try { p = Path.GetFullPath(p); } catch { }
-        if (p.Length > 3) p = p.TrimEnd(Path.DirectorySeparatorChar);
-        return p;
+        var normalized = path.Replace('/', Path.DirectorySeparatorChar);
+        try { normalized = Path.GetFullPath(normalized); } catch { }
+        if (normalized.Length > 3) normalized = normalized.TrimEnd(Path.DirectorySeparatorChar);
+        return normalized;
     }
 
-    public static bool Same(string? a, string? b)
+    public static bool Same(string? first, string? second)
     {
-        if (a == null || b == null) return false;
-        var cmp = GitRunner.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return string.Equals(Normalize(a), Normalize(b), cmp);
+        if (first == null || second == null) return false;
+        var comparison = GitRunner.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(Normalize(first), Normalize(second), comparison);
     }
 
     /// <summary>Quote a path for use inside a POSIX shell command run by git (works with Git for Windows sh).</summary>
     public static string ShellQuote(string path)
     {
-        var p = path.Replace('\\', '/');
-        return "'" + p.Replace("'", "'\\''") + "'";
+        var posixPath = path.Replace('\\', '/');
+        return "'" + posixPath.Replace("'", "'\\''") + "'";
     }
 }

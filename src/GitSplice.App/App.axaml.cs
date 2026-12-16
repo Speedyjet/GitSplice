@@ -38,10 +38,10 @@ public partial class App : Application
             };
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
                 ErrorLog.Write("Fatal exception", e.ExceptionObject?.ToString() ?? "unknown");
-            GitSplice.Core.GitRunner.CommandExecuted += r =>
+            GitSplice.Core.GitRunner.CommandExecuted += result =>
             {
-                if (!r.Success && !r.CommandLine.StartsWith("git credential"))
-                    ErrorLog.Write($"git failed (exit {r.ExitCode}) in {r.WorkingDirectory}", $"$ {r.CommandLine}\n{r.Message}");
+                if (!result.Success && !result.CommandLine.StartsWith("git credential"))
+                    ErrorLog.Write($"git failed (exit {result.ExitCode}) in {result.WorkingDirectory}", $"$ {result.CommandLine}\n{result.Message}");
             };
             var window = new MainWindow { DataContext = vm };
             vm.Owner = window;

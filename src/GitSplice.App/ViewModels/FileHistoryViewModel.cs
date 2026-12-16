@@ -62,7 +62,7 @@ public sealed partial class FileHistoryViewModel : ObservableObject
         {
             var list = await _repo.GetFileHistoryAsync(Path);
             Commits.Clear();
-            foreach (var c in list) Commits.Add(new HistoryRowViewModel { Commit = c });
+            foreach (var commit in list) Commits.Add(new HistoryRowViewModel { Commit = commit });
             Status = list.Count == 0 ? "This file has no committed history yet." : $"{list.Count} commit(s) changed this file (renames followed).";
             await LoadBlameAsync(null);
             Selected = Commits.FirstOrDefault();
@@ -77,15 +77,15 @@ public sealed partial class FileHistoryViewModel : ObservableObject
         if (row == null) return;
         try
         {
-            var c = row.Commit;
-            var pathThen = await _repo.GetPathAtCommitAsync(Path, c.Sha);
-            var details = await _repo.GetCommitDetailsAsync(c.Sha);
-            var file = details.Files.FirstOrDefault(f => f.Path == pathThen) ?? details.Files.FirstOrDefault(f => f.Path == Path)
+            var commit = row.Commit;
+            var pathThen = await _repo.GetPathAtCommitAsync(Path, commit.Sha);
+            var details = await _repo.GetCommitDetailsAsync(commit.Sha);
+            var file = details.Files.FirstOrDefault(changed => changed.Path == pathThen) ?? details.Files.FirstOrDefault(changed => changed.Path == Path)
                        ?? new ChangedFile(ChangeKind.Modified, pathThen, null);
-            var d = await _repo.GetCommitFileDiffAsync(c.Sha, file, details.Parents, DiffSettings.Instance.ContextLines);
+            var diff = await _repo.GetCommitFileDiffAsync(commit.Sha, file, details.Parents, DiffSettings.Instance.ContextLines);
             if (Selected != row) return;
-            Diff = DiffViewModel.Create($"{file.Path} @ {c.ShortSha} — {c.Subject}", d, DiffSource.Commit, null);
-            if (!BlameWorkingCopy) await LoadBlameAsync(c.Sha, pathThen);
+            Diff = DiffViewModel.Create($"{file.Path} @ {commit.ShortSha} — {commit.Subject}", diff, DiffSource.Commit, null);
+            if (!BlameWorkingCopy) await LoadBlameAsync(commit.Sha, pathThen);
         }
         catch (Exception ex) { Status = ex.Message; }
     }
@@ -93,60 +93,60 @@ public sealed partial class FileHistoryViewModel : ObservableObject
     partial void OnBlameWorkingCopyChanged(bool value)
         => _ = value ? LoadBlameAsync(null) : (Selected != null ? LoadBlameAsync(Selected.Commit.Sha) : Task.CompletedTask);
 
-    private async Task LoadBlameAsync(string? rev, string? pathAtRev = null)
+    private async Task LoadBlameAsync(string? revision, string? pathAtRev = null)
     {
         try
         {
-            var path = rev == null ? Path : pathAtRev ?? await _repo.GetPathAtCommitAsync(Path, rev);
-            var key = (rev ?? "WC") + path;
+            var path = revision == null ? Path : pathAtRev ?? await _repo.GetPathAtCommitAsync(Path, revision);
+            var key = (revision ?? "WC") + path;
             if (key == _blameRev) return;
             _blameRev = key;
             List<BlameLine> lines;
-            try { lines = await _repo.BlameAsync(path, rev); }
-            catch when (rev == null)
+            try { lines = await _repo.BlameAsync(path, revision); }
+            catch when (revision == null)
             {
                 // Deleted or never committed in the working copy: fall back to HEAD.
                 lines = await _repo.BlameAsync(path, "HEAD");
-                rev = "HEAD";
+                revision = "HEAD";
             }
             Blame.Clear();
-            var times = lines.Where(l => !l.IsUncommitted).Select(l => l.AuthorTime).ToList();
+            var times = lines.Where(line => !line.IsUncommitted).Select(line => line.AuthorTime).ToList();
             var min = times.Count > 0 ? times.Min() : default;
             var max = times.Count > 0 ? times.Max() : default;
             string? prev = null;
-            foreach (var l in lines)
+            foreach (var line in lines)
             {
                 Blame.Add(new BlameRowViewModel
                 {
-                    Line = l,
-                    FirstOfBlock = l.Sha != prev,
-                    AgeBrush = AgeBrush(l, min, max),
+                    Line = line,
+                    FirstOfBlock = line.Sha != prev,
+                    AgeBrush = AgeBrush(line, min, max),
                 });
-                prev = l.Sha;
+                prev = line.Sha;
             }
-            BlameTitle = rev == null ? $"Blame of the working copy ({lines.Count} lines)" : $"Blame at {rev[..Math.Min(8, rev.Length)]} ({lines.Count} lines)";
+            BlameTitle = revision == null ? $"Blame of the working copy ({lines.Count} lines)" : $"Blame at {revision[..Math.Min(8, revision.Length)]} ({lines.Count} lines)";
         }
         catch (Exception ex) { BlameTitle = "Blame failed: " + ex.Message; Blame.Clear(); }
     }
 
-    private static IBrush AgeBrush(BlameLine l, DateTimeOffset min, DateTimeOffset max)
+    private static IBrush AgeBrush(BlameLine line, DateTimeOffset min, DateTimeOffset max)
     {
-        if (l.IsUncommitted) return Palette.StatusModified;
-        double t = max > min ? (l.AuthorTime - min).TotalSeconds / (max - min).TotalSeconds : 1;
+        if (line.IsUncommitted) return Palette.StatusModified;
+        double age = max > min ? (line.AuthorTime - min).TotalSeconds / (max - min).TotalSeconds : 1;
         // Old = muted blue, recent = orange (darker shades in the light theme).
-        var (r0, g0, b0, r1, g1, b1) = Palette.IsLight ? (0x5A, 0x78, 0xA0, 0xC4, 0x4A, 0x10) : (0x3A, 0x5A, 0x8A, 0xF4, 0x87, 0x71);
-        byte r = (byte)(r0 + t * (r1 - r0));
-        byte g = (byte)(g0 + t * (g1 - g0));
-        byte b = (byte)(b0 + t * (b1 - b0));
-        return new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(r, g, b));
+        var (oldRed, oldGreen, oldBlue, newRed, newGreen, newBlue) = Palette.IsLight ? (0x5A, 0x78, 0xA0, 0xC4, 0x4A, 0x10) : (0x3A, 0x5A, 0x8A, 0xF4, 0x87, 0x71);
+        byte red = (byte)(oldRed + age * (newRed - oldRed));
+        byte green = (byte)(oldGreen + age * (newGreen - oldGreen));
+        byte blue = (byte)(oldBlue + age * (newBlue - oldBlue));
+        return new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromRgb(red, green, blue));
     }
 
     /// <summary>Selects the commit that last changed a blame line.</summary>
     public void SelectCommitOfLine(BlameRowViewModel? row)
     {
         if (row == null || row.Line.IsUncommitted) return;
-        var c = Commits.FirstOrDefault(x => x.Commit.Sha == row.Line.Sha);
-        if (c != null) { Selected = c; TabIndex = 0; }
+        var historyRow = Commits.FirstOrDefault(candidate => candidate.Commit.Sha == row.Line.Sha);
+        if (historyRow != null) { Selected = historyRow; TabIndex = 0; }
     }
 
     [RelayCommand]

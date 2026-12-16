@@ -13,7 +13,7 @@ public sealed class BlameLine
     /// <summary>Commit and path before this change (for "blame previous revision").</summary>
     public string? PreviousSha { get; init; }
     public string? PreviousPath { get; init; }
-    public bool IsUncommitted => Sha.All(c => c == '0');
+    public bool IsUncommitted => Sha.All(character => character == '0');
     public string ShortSha => Sha.Length > 8 ? Sha[..8] : Sha;
 }
 
@@ -34,14 +34,14 @@ public sealed class ReflogEntry
 public sealed partial class Repository
 {
     /// <summary>Blame for a file at a revision (null = working copy, including uncommitted lines).</summary>
-    public async Task<List<BlameLine>> BlameAsync(string path, string? rev = null)
+    public async Task<List<BlameLine>> BlameAsync(string path, string? revision = null)
     {
         var args = new List<string> { "blame", "--line-porcelain", "-w" };
-        if (rev != null) args.Add(rev);
+        if (revision != null) args.Add(revision);
         args.Add("--");
         args.Add(path);
-        var r = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        return BlameParser.Parse(r.StdOut);
+        var result = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        return BlameParser.Parse(result.StdOut);
     }
 
     /// <summary>Commits that touched a file (follows renames).</summary>
@@ -51,10 +51,10 @@ public sealed partial class Repository
     /// <summary>The path a file had in a given commit (handles renames while following history).</summary>
     public async Task<string> GetPathAtCommitAsync(string currentPath, string sha)
     {
-        var r = await TryQueryAsync("log", "--follow", "--name-only", "--format=%H", "HEAD", "--", currentPath).ConfigureAwait(false);
-        if (!r.Success) return currentPath;
+        var result = await TryQueryAsync("log", "--follow", "--name-only", "--format=%H", "HEAD", "--", currentPath).ConfigureAwait(false);
+        if (!result.Success) return currentPath;
         string? lastSha = null;
-        foreach (var raw in r.StdOut.Replace("\r", "").Split('\n'))
+        foreach (var raw in result.StdOut.Replace("\r", "").Split('\n'))
         {
             var line = raw.Trim();
             if (line.Length == 0) continue;
@@ -66,9 +66,9 @@ public sealed partial class Repository
 
     public async Task<List<ReflogEntry>> GetReflogAsync(string refName = "HEAD", int maxCount = 500)
     {
-        var r = await TryQueryAsync("log", "-g", "--date=unix", "-n", maxCount.ToString(),
+        var result = await TryQueryAsync("log", "-g", "--date=unix", "-n", maxCount.ToString(),
             "--format=%H%x1f%gd%x1f%gs%x1f%s%x1e", refName, "--").ConfigureAwait(false);
-        return r.Success ? ReflogParser.Parse(r.StdOut) : new List<ReflogEntry>();
+        return result.Success ? ReflogParser.Parse(result.StdOut) : new List<ReflogEntry>();
     }
 }
 
@@ -114,18 +114,18 @@ internal static class BlameParser
                     continue;
                 }
             }
-            var sp = raw.IndexOf(' ');
-            var key = sp < 0 ? raw : raw[..sp];
-            var value = sp < 0 ? "" : raw[(sp + 1)..];
+            var spaceIndex = raw.IndexOf(' ');
+            var key = spaceIndex < 0 ? raw : raw[..spaceIndex];
+            var value = spaceIndex < 0 ? "" : raw[(spaceIndex + 1)..];
             switch (key)
             {
                 case "author": author = value; break;
                 case "author-time": long.TryParse(value, out time); break;
                 case "summary": summary = value; break;
                 case "previous":
-                    var pp = value.Split(' ', 2);
-                    prevSha = pp[0];
-                    prevPath = pp.Length > 1 ? pp[1] : null;
+                    var previousParts = value.Split(' ', 2);
+                    prevSha = previousParts[0];
+                    prevPath = previousParts.Length > 1 ? previousParts[1] : null;
                     break;
             }
         }
@@ -138,27 +138,27 @@ internal static class ReflogParser
     public static List<ReflogEntry> Parse(string output)
     {
         var list = new List<ReflogEntry>();
-        int i = 0;
+        int index = 0;
         foreach (var raw in output.Split('\x1e'))
         {
-            var rec = raw.Trim('\n', '\r');
-            if (rec.Length == 0) continue;
-            var f = rec.Split('\x1f');
-            if (f.Length < 4) continue;
+            var record = raw.Trim('\n', '\r');
+            if (record.Length == 0) continue;
+            var fields = record.Split('\x1f');
+            if (fields.Length < 4) continue;
             // %gd with --date=unix looks like HEAD@{1733961234}
-            var unixTime = TextParsing.NumberInSelector(f[1]);
+            var unixTime = TextParsing.NumberInSelector(fields[1]);
             var date = unixTime.HasValue ? DateTimeOffset.FromUnixTimeSeconds(unixTime.Value).ToLocalTime() : default;
-            var name = TextParsing.SelectorRefName(f[1]);
+            var name = TextParsing.SelectorRefName(fields[1]);
             list.Add(new ReflogEntry
             {
-                Index = i,
-                Selector = $"{name}@{{{i}}}",
-                Sha = f[0],
+                Index = index,
+                Selector = $"{name}@{{{index}}}",
+                Sha = fields[0],
                 Date = date,
-                Action = f[2],
-                Subject = f[3],
+                Action = fields[2],
+                Subject = fields[3],
             });
-            i++;
+            index++;
         }
         return list;
     }

@@ -79,11 +79,11 @@ public sealed partial class RebaseItemViewModel : ObservableObject
 
     public RebasePlanItem ToPlanItem()
     {
-        var p = Source.Clone();
-        p.Action = Action;
-        p.NewMessage = NewMessage;
-        p.Command = Command;
-        return p;
+        var item = Source.Clone();
+        item.Action = Action;
+        item.NewMessage = NewMessage;
+        item.Command = Command;
+        return item;
     }
 }
 
@@ -99,8 +99,8 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
         _plan = plan;
         Title = title;
         IsEditingRunningRebase = editingRunningRebase;
-        foreach (var i in plan.Items) Items.Add(Hook(new RebaseItemViewModel(i.Clone())));
-        Selected = Items.FirstOrDefault(i => i.IsCommit);
+        foreach (var item in plan.Items) Items.Add(Hook(new RebaseItemViewModel(item.Clone())));
+        Selected = Items.FirstOrDefault(item => item.IsCommit);
         Revalidate();
     }
 
@@ -122,7 +122,7 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     public string OkText => IsEditingRunningRebase ? "Save steps" : "Start rebase";
     public string Subtitle => IsEditingRunningRebase
         ? "These steps run after the current one. Commits are applied from top to bottom."
-        : $"{Items.Count(i => i.IsCommit)} commit(s){(_plan.CurrentBranch != null ? " on " + _plan.CurrentBranch : "")}, " +
+        : $"{Items.Count(item => item.IsCommit)} commit(s){(_plan.CurrentBranch != null ? " on " + _plan.CurrentBranch : "")}, " +
           $"replayed onto {(_plan.BaseSha == null ? "an empty root" : _plan.BaseSha[..8])}. Applied from top (oldest) to bottom (newest).";
     public bool HasMergeWarning => _plan.MergeCount > 0;
     public string MergeWarning => $"⚠ {_plan.MergeCount} merge commit(s) in this range will be flattened (their changes are kept, the merge commits are dropped).";
@@ -155,11 +155,11 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
 
     private async Task<string> GetMessageAsync(string sha)
     {
-        if (_messageCache.TryGetValue(sha, out var m)) return m;
-        try { m = await _repo.GetCommitMessageAsync(sha); }
-        catch { m = ""; }
-        _messageCache[sha] = m;
-        return m;
+        if (_messageCache.TryGetValue(sha, out var cached)) return cached;
+        try { cached = await _repo.GetCommitMessageAsync(sha); }
+        catch { cached = ""; }
+        _messageCache[sha] = cached;
+        return cached;
     }
 
     /// <summary>Index of the commit a squash/fixup row folds into (the nearest earlier non-dropped commit).</summary>
@@ -167,8 +167,8 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     {
         for (int i = index; i >= 0; i--)
         {
-            var a = Items[i].Action;
-            if (a is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit) return i;
+            var action = Items[i].Action;
+            if (action is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit) return i;
             if (!Items[i].IsCommit) return -1;
         }
         return -1;
@@ -176,37 +176,37 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
 
     private async Task UpdateMessageEditorAsync()
     {
-        var sel = Selected;
+        var selected = Selected;
         _messageTarget = null;
         ShowMessageEditor = false;
-        if (sel == null || !sel.IsCommit) return;
+        if (selected == null || !selected.IsCommit) return;
 
-        var idx = Items.IndexOf(sel);
+        var index = Items.IndexOf(selected);
         RebaseItemViewModel? target = null;
         string label = "";
         string defaultText = "";
 
-        if (sel.Action == RebaseAction.Reword)
+        if (selected.Action == RebaseAction.Reword)
         {
-            target = sel;
-            label = $"New message for {sel.ShortSha}";
-            defaultText = await GetMessageAsync(sel.Sha);
+            target = selected;
+            label = $"New message for {selected.ShortSha}";
+            defaultText = await GetMessageAsync(selected.Sha);
         }
-        else if (sel.Action is RebaseAction.Squash or RebaseAction.Fixup or RebaseAction.Pick or RebaseAction.Edit)
+        else if (selected.Action is RebaseAction.Squash or RebaseAction.Fixup or RebaseAction.Pick or RebaseAction.Edit)
         {
-            var headIdx = sel.Action is RebaseAction.Squash or RebaseAction.Fixup ? GroupHeadIndex(idx) : idx;
+            var headIdx = selected.Action is RebaseAction.Squash or RebaseAction.Fixup ? GroupHeadIndex(index) : index;
             if (headIdx < 0) return;
             var members = GroupMembers(headIdx);
             if (members.Count == 0) return; // plain pick without squashes: nothing to edit
             target = Items[headIdx];
-            var squashes = members.Where(m => m.Action == RebaseAction.Squash).ToList();
+            var squashes = members.Where(item => item.Action == RebaseAction.Squash).ToList();
             label = $"Message of the combined commit ({1 + members.Count} commits → 1)";
             var parts = new List<string> { await GetMessageAsync(target.Sha) };
-            foreach (var s in squashes) parts.Add(await GetMessageAsync(s.Sha));
+            foreach (var squashed in squashes) parts.Add(await GetMessageAsync(squashed.Sha));
             defaultText = string.Join("\n\n", parts);
         }
 
-        if (target == null || Selected != sel) return;
+        if (target == null || Selected != selected) return;
         _messageTarget = target;
         _loadingMessage = true;
         MessageEditorLabel = label;
@@ -220,9 +220,9 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
         var list = new List<RebaseItemViewModel>();
         for (int i = headIdx + 1; i < Items.Count; i++)
         {
-            var a = Items[i].Action;
-            if (a is RebaseAction.Squash or RebaseAction.Fixup) list.Add(Items[i]);
-            else if (a == RebaseAction.Drop) continue;
+            var action = Items[i].Action;
+            if (action is RebaseAction.Squash or RebaseAction.Fixup) list.Add(Items[i]);
+            else if (action == RebaseAction.Drop) continue;
             else break;
         }
         return list;
@@ -230,28 +230,28 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
 
     private void Revalidate()
     {
-        var errors = Repository.ValidatePlan(Items.Select(i => i.ToPlanItem()).ToList());
+        var errors = Repository.ValidatePlan(Items.Select(item => item.ToPlanItem()).ToList());
         IsValid = errors.Count == 0;
         Validation = string.Join("\n", errors);
 
         // Group info for display
         for (int i = 0; i < Items.Count; i++)
         {
-            var it = Items[i];
-            if (it.Action is RebaseAction.Squash or RebaseAction.Fixup)
+            var item = Items[i];
+            if (item.Action is RebaseAction.Squash or RebaseAction.Fixup)
             {
-                var h = GroupHeadIndex(i);
-                it.GroupInfo = h >= 0 ? $"→ into {Items[h].ShortSha}" : "→ nothing to combine with";
+                var headIndex = GroupHeadIndex(i);
+                item.GroupInfo = headIndex >= 0 ? $"→ into {Items[headIndex].ShortSha}" : "→ nothing to combine with";
             }
-            else it.GroupInfo = "";
+            else item.GroupInfo = "";
         }
 
-        int picks = Items.Count(i => i.Action is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit);
-        int drops = Items.Count(i => i.Action == RebaseAction.Drop);
-        int folds = Items.Count(i => i.Action is RebaseAction.Squash or RebaseAction.Fixup);
-        int rewords = Items.Count(i => i.Action == RebaseAction.Reword || (i.NewMessage != null && i.Action != RebaseAction.Drop));
-        int stops = Items.Count(i => i.Action is RebaseAction.Edit or RebaseAction.Break);
-        var moved = !Items.Where(i => i.IsCommit).Select(i => i.Sha).SequenceEqual(_plan.Items.Where(i => i.IsCommit).Select(i => i.Sha));
+        int picks = Items.Count(item => item.Action is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit);
+        int drops = Items.Count(item => item.Action == RebaseAction.Drop);
+        int folds = Items.Count(item => item.Action is RebaseAction.Squash or RebaseAction.Fixup);
+        int rewords = Items.Count(item => item.Action == RebaseAction.Reword || (item.NewMessage != null && item.Action != RebaseAction.Drop));
+        int stops = Items.Count(item => item.Action is RebaseAction.Edit or RebaseAction.Break);
+        var moved = !Items.Where(item => item.IsCommit).Select(item => item.Sha).SequenceEqual(_plan.Items.Where(item => item.IsCommit).Select(item => item.Sha));
         Summary = $"Result: {picks} commit(s)" +
                   (folds > 0 ? $", {folds} folded in" : "") +
                   (drops > 0 ? $", {drops} dropped" : "") +
@@ -266,9 +266,9 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     private void SetAction(string? action)
     {
         if (Selected == null || !Selected.IsCommit || action == null) return;
-        if (Enum.TryParse<RebaseAction>(action, true, out var a))
+        if (Enum.TryParse<RebaseAction>(action, true, out var parsedAction))
         {
-            Selected.Action = a;
+            Selected.Action = parsedAction;
             _ = UpdateMessageEditorAsync();
         }
     }
@@ -282,12 +282,12 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     private void Move(int delta)
     {
         if (Selected == null) return;
-        var i = Items.IndexOf(Selected);
-        var j = i + delta;
-        if (j < 0 || j >= Items.Count) return;
-        var sel = Selected;
-        Items.Move(i, j);
-        Selected = sel;
+        var fromIndex = Items.IndexOf(Selected);
+        var toIndex = fromIndex + delta;
+        if (toIndex < 0 || toIndex >= Items.Count) return;
+        var selected = Selected;
+        Items.Move(fromIndex, toIndex);
+        Selected = selected;
         Revalidate();
     }
 
@@ -304,9 +304,9 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     [RelayCommand]
     private void AddExec()
     {
-        var idx = Selected == null ? Items.Count : Items.IndexOf(Selected) + 1;
+        var insertAt = Selected == null ? Items.Count : Items.IndexOf(Selected) + 1;
         var item = Hook(new RebaseItemViewModel(new RebasePlanItem { Action = RebaseAction.Exec, Command = "dotnet build" }));
-        Items.Insert(idx, item);
+        Items.Insert(insertAt, item);
         Selected = item;
         Revalidate();
     }
@@ -314,9 +314,9 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     [RelayCommand]
     private void AddBreak()
     {
-        var idx = Selected == null ? Items.Count : Items.IndexOf(Selected) + 1;
+        var insertAt = Selected == null ? Items.Count : Items.IndexOf(Selected) + 1;
         var item = new RebaseItemViewModel(new RebasePlanItem { Action = RebaseAction.Break });
-        Items.Insert(idx, item);
+        Items.Insert(insertAt, item);
         Selected = item;
         Revalidate();
     }
@@ -333,7 +333,7 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     private void Reset()
     {
         Items.Clear();
-        foreach (var i in _plan.Items) Items.Add(Hook(new RebaseItemViewModel(i.Clone())));
+        foreach (var item in _plan.Items) Items.Add(Hook(new RebaseItemViewModel(item.Clone())));
         Selected = Items.FirstOrDefault();
         Revalidate();
     }
@@ -341,10 +341,10 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     [RelayCommand]
     private void SquashAllIntoFirst()
     {
-        var commits = Items.Where(i => i.IsCommit && i.Action != RebaseAction.Drop).ToList();
+        var commits = Items.Where(item => item.IsCommit && item.Action != RebaseAction.Drop).ToList();
         if (commits.Count < 2) return;
         commits[0].Action = RebaseAction.Pick;
-        foreach (var c in commits.Skip(1)) c.Action = RebaseAction.Squash;
+        foreach (var commit in commits.Skip(1)) commit.Action = RebaseAction.Squash;
         Selected = commits[0];
         _ = UpdateMessageEditorAsync();
     }
@@ -353,15 +353,15 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     {
         // Drop messages on rows where they no longer apply (e.g. a row changed from reword back to pick
         // keeps NewMessage only if it heads a squash group).
-        var items = Items.Select(i => i.ToPlanItem()).ToList();
+        var items = Items.Select(item => item.ToPlanItem()).ToList();
         for (int i = 0; i < items.Count; i++)
         {
-            var it = items[i];
-            if (it.NewMessage == null) continue;
-            var headsGroup = it.Action is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit &&
+            var item = items[i];
+            if (item.NewMessage == null) continue;
+            var headsGroup = item.Action is RebaseAction.Pick or RebaseAction.Reword or RebaseAction.Edit &&
                              GroupMembers(i).Count > 0;
-            if (it.Action == RebaseAction.Reword || headsGroup) continue;
-            it.NewMessage = null;
+            if (item.Action == RebaseAction.Reword || headsGroup) continue;
+            item.NewMessage = null;
         }
         return new RebasePlan
         {
@@ -375,7 +375,7 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
     /// <summary>Keyboard shortcuts like git's todo editor (p, r, e, s, f, d).</summary>
     public bool HandleKey(string key)
     {
-        string? a = key.ToLowerInvariant() switch
+        string? actionName = key.ToLowerInvariant() switch
         {
             "p" => "Pick",
             "r" => "Reword",
@@ -385,8 +385,8 @@ public sealed partial class RebaseDialogViewModel : ObservableObject
             "d" => "Drop",
             _ => null,
         };
-        if (a == null) return false;
-        SetAction(a);
+        if (actionName == null) return false;
+        SetAction(actionName);
         return true;
     }
 }

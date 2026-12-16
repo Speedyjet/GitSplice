@@ -59,14 +59,14 @@ public sealed partial class PullRequestViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
     private readonly Repository _repo;
-    private readonly GitHubClient _gh;
+    private readonly GitHubClient _gitHub;
     private readonly GitHubRepoRef _target;
 
-    public PullRequestViewModel(MainViewModel main, Repository repo, GitHubClient gh, GitHubRepoRef target, int number)
+    public PullRequestViewModel(MainViewModel main, Repository repo, GitHubClient gitHub, GitHubRepoRef target, int number)
     {
         _main = main;
         _repo = repo;
-        _gh = gh;
+        _gitHub = gitHub;
         _target = target;
         Number = number;
     }
@@ -94,7 +94,7 @@ public sealed partial class PullRequestViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var pr = await _gh.GetPullRequestAsync(_target, Number);
+            var pr = await _gitHub.GetPullRequestAsync(_target, Number);
             Pr = pr;
             Title = $"#{pr.Number} {pr.Title}";
             var state = pr.Merged ? "merged" : pr.State == "closed" ? "closed" : pr.Draft ? "draft" : "open";
@@ -104,9 +104,9 @@ public sealed partial class PullRequestViewModel : ObservableObject
             Body = string.IsNullOrWhiteSpace(pr.Body) ? "(no description)" : pr.Body!;
             CanMerge = pr.State == "open" && !pr.Merged && !pr.Draft;
 
-            var files = await _gh.GetPullRequestFilesAsync(_target, Number);
+            var files = await _gitHub.GetPullRequestFilesAsync(_target, Number);
             Files.Clear();
-            foreach (var f in files) Files.Add(new PrFileViewModel { File = f });
+            foreach (var file in files) Files.Add(new PrFileViewModel { File = file });
             SelectedFile = Files.FirstOrDefault();
 
             await LoadCommentsAsync();
@@ -118,24 +118,24 @@ public sealed partial class PullRequestViewModel : ObservableObject
 
     private async Task LoadCommentsAsync()
     {
-        var comments = await _gh.GetAllCommentsAsync(_target, Number);
+        var comments = await _gitHub.GetAllCommentsAsync(_target, Number);
         Comments.Clear();
-        foreach (var c in comments) Comments.Add(new PrCommentViewModel { Comment = c });
+        foreach (var comment in comments) Comments.Add(new PrCommentViewModel { Comment = comment });
     }
 
     partial void OnSelectedFileChanged(PrFileViewModel? value)
     {
         if (value == null) { Diff = null; return; }
-        var f = value.File;
-        if (f.Patch == null)
+        var file = value.File;
+        if (file.Patch == null)
         {
-            Diff = new DiffViewModel { Title = f.FileName, Source = DiffSource.Commit, Message = "GitHub does not provide a diff for this file (binary or too large)." };
+            Diff = new DiffViewModel { Title = file.FileName, Source = DiffSource.Commit, Message = "GitHub does not provide a diff for this file (binary or too large)." };
             return;
         }
-        var old = f.PreviousFileName ?? f.FileName;
-        var text = $"diff --git a/{old} b/{f.FileName}\n--- {(f.Status == "added" ? "/dev/null" : "a/" + old)}\n+++ {(f.Status == "removed" ? "/dev/null" : "b/" + f.FileName)}\n{f.Patch}\n";
+        var oldPath = file.PreviousFileName ?? file.FileName;
+        var text = $"diff --git a/{oldPath} b/{file.FileName}\n--- {(file.Status == "added" ? "/dev/null" : "a/" + oldPath)}\n+++ {(file.Status == "removed" ? "/dev/null" : "b/" + file.FileName)}\n{file.Patch}\n";
         var diff = DiffParser.Parse(text).FirstOrDefault();
-        Diff = DiffViewModel.Create($"{f.FileName}  ({value.Stats})", diff, DiffSource.Commit, null);
+        Diff = DiffViewModel.Create($"{file.FileName}  ({value.Stats})", diff, DiffSource.Commit, null);
     }
 
     [RelayCommand]
@@ -148,7 +148,7 @@ public sealed partial class PullRequestViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _gh.AddCommentAsync(_target, Number, NewComment.Trim());
+            await _gitHub.AddCommentAsync(_target, Number, NewComment.Trim());
             NewComment = "";
             await LoadCommentsAsync();
             Status = "Comment posted";
@@ -202,7 +202,7 @@ public sealed partial class PullRequestViewModel : ObservableObject
         try
         {
             IsBusy = true;
-            await _gh.MergePullRequestAsync(_target, Number, MergeMethod);
+            await _gitHub.MergePullRequestAsync(_target, Number, MergeMethod);
             Status = "Merged on GitHub — fetching";
             await _repo.FetchAsync(_target.RemoteName);
             await LoadAsync();

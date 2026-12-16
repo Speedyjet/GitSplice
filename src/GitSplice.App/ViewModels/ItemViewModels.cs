@@ -26,7 +26,7 @@ public static class Palette
     public static IBrush Res(string key, string fallback)
     {
         var app = Avalonia.Application.Current;
-        if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out var v) && v is IBrush b) return b;
+        if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out var resource) && resource is IBrush brush) return brush;
         return Brush(fallback);
     }
 
@@ -104,11 +104,11 @@ public sealed class FileItemViewModel
         get
         {
             if (Changed != null) return Changed.KindLetter;
-            var s = Status!;
-            if (s.IsConflict) return "!";
-            if (s.IsUntracked) return "?";
-            var c = IsStagedSide ? s.Index : s.WorkTree;
-            return c == '.' ? " " : c.ToString();
+            var file = Status!;
+            if (file.IsConflict) return "!";
+            if (file.IsUntracked) return "?";
+            var character = IsStagedSide ? file.Index : file.WorkTree;
+            return character == '.' ? " " : character.ToString();
         }
     }
 
@@ -161,11 +161,11 @@ public sealed class DiffViewModel
     private List<SideRowViewModel> BuildSideRows()
     {
         if (Diff == null) return new();
-        var byLine = Lines.Where(l => l.Line != null).ToDictionary(l => l.Line!);
-        var headers = Lines.Where(l => l.IsHunkHeader).ToDictionary(l => l.Hunk!);
-        return SideBySide.Build(Diff).Select(r => new SideRowViewModel(r,
-            r.IsHunkHeader ? new[] { headers[r.Hunk!] } :
-            new[] { r.Left?.Source, r.Right?.Source }.Where(x => x != null).Distinct().Select(x => byLine[x!]).ToArray())).ToList();
+        var byLine = Lines.Where(line => line.Line != null).ToDictionary(line => line.Line!);
+        var headers = Lines.Where(line => line.IsHunkHeader).ToDictionary(line => line.Hunk!);
+        return SideBySide.Build(Diff).Select(row => new SideRowViewModel(row,
+            row.IsHunkHeader ? new[] { headers[row.Hunk!] } :
+            new[] { row.Left?.Source, row.Right?.Source }.Where(line => line != null).Distinct().Select(line => byLine[line!]).ToArray())).ToList();
     }
 
     public bool CanStage => Source == DiffSource.Unstaged && Diff is { IsBinary: false };
@@ -182,10 +182,10 @@ public sealed class DiffViewModel
         var vm = new DiffViewModel { Title = title, Diff = diff, Source = source, File = file, Message = message };
         if (diff != null)
         {
-            foreach (var h in diff.Hunks)
+            foreach (var hunk in diff.Hunks)
             {
-                vm.Lines.Add(new DiffLineViewModel { Hunk = h });
-                foreach (var l in h.Lines) vm.Lines.Add(new DiffLineViewModel { Line = l, Hunk = h });
+                vm.Lines.Add(new DiffLineViewModel { Hunk = hunk });
+                foreach (var line in hunk.Lines) vm.Lines.Add(new DiffLineViewModel { Line = line, Hunk = hunk });
             }
         }
         return vm;
@@ -222,16 +222,16 @@ public sealed class SideRowViewModel
     public IBrush LeftWordBg => Palette.WordRemoved;
     public IBrush RightWordBg => Palette.WordAdded;
 
-    private static (string pre, string mid, string post) Split(SideCell? c)
+    private static (string pre, string mid, string post) Split(SideCell? cell)
     {
-        if (c == null) return ("", "", "");
-        if (c.ChangeLength <= 0 || c.Kind == DiffLineKind.Context) return (c.Text, "", "");
-        var start = Math.Min(c.ChangeStart, c.Text.Length);
-        var len = Math.Min(c.ChangeLength, c.Text.Length - start);
-        return (c.Text[..start], c.Text.Substring(start, len), c.Text[(start + len)..]);
+        if (cell == null) return ("", "", "");
+        if (cell.ChangeLength <= 0 || cell.Kind == DiffLineKind.Context) return (cell.Text, "", "");
+        var start = Math.Min(cell.ChangeStart, cell.Text.Length);
+        var length = Math.Min(cell.ChangeLength, cell.Text.Length - start);
+        return (cell.Text[..start], cell.Text.Substring(start, length), cell.Text[(start + length)..]);
     }
 
-    private static IBrush Bg(SideCell? c) => c == null ? Palette.EmptyCell : c.Kind switch
+    private static IBrush Bg(SideCell? cell) => cell == null ? Palette.EmptyCell : cell.Kind switch
     {
         DiffLineKind.Added => Palette.Added,
         DiffLineKind.Removed => Palette.Removed,
@@ -278,10 +278,10 @@ public sealed class BranchItemViewModel
     {
         get
         {
-            var s = $"{Ref.FullName}\n{Ref.Sha[..Math.Min(10, Ref.Sha.Length)]} {Ref.Subject}";
-            if (Ref.Upstream != null) s += $"\nUpstream: {Ref.Upstream} {Tracking}";
-            if (Ref.WorktreePath != null) s += $"\nChecked out in: {Ref.WorktreePath}";
-            return s;
+            var text = $"{Ref.FullName}\n{Ref.Sha[..Math.Min(10, Ref.Sha.Length)]} {Ref.Subject}";
+            if (Ref.Upstream != null) text += $"\nUpstream: {Ref.Upstream} {Tracking}";
+            if (Ref.WorktreePath != null) text += $"\nChecked out in: {Ref.WorktreePath}";
+            return text;
         }
     }
 }
@@ -346,11 +346,11 @@ public sealed partial class WorktreeItemViewModel : ObservableObject
     {
         get
         {
-            var s = $"{Info.Path}\nHEAD: {Info.HeadDisplay}";
-            if (Info.IsLocked) s += $"\nLocked{(string.IsNullOrEmpty(Info.LockReason) ? "" : ": " + Info.LockReason)}";
-            if (Status?.OperationProgress != null) s += "\n" + Status.OperationProgress;
-            if (Status?.Upstream != null) s += $"\nUpstream: {Status.Upstream}";
-            return s;
+            var text = $"{Info.Path}\nHEAD: {Info.HeadDisplay}";
+            if (Info.IsLocked) text += $"\nLocked{(string.IsNullOrEmpty(Info.LockReason) ? "" : ": " + Info.LockReason)}";
+            if (Status?.OperationProgress != null) text += "\n" + Status.OperationProgress;
+            if (Status?.Upstream != null) text += $"\nUpstream: {Status.Upstream}";
+            return text;
         }
     }
 

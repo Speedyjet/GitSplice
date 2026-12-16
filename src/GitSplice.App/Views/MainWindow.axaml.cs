@@ -48,41 +48,41 @@ public partial class MainWindow : Window
         };
         conflicts.DoubleTapped += (_, _) =>
         {
-            if (conflicts.SelectedItem is FileItemViewModel f) Vm?.ResolveConflictCommand.Execute(f);
+            if (conflicts.SelectedItem is FileItemViewModel file) Vm?.ResolveConflictCommand.Execute(file);
         };
 
         var worktrees = this.FindControl<ListBox>("WorktreeList")!;
         worktrees.DoubleTapped += (_, _) =>
         {
-            if (worktrees.SelectedItem is WorktreeItemViewModel w) Vm?.SwitchWorktreeCommand.Execute(w);
+            if (worktrees.SelectedItem is WorktreeItemViewModel worktree) Vm?.SwitchWorktreeCommand.Execute(worktree);
         };
 
         var branches = this.FindControl<ListBox>("LocalBranchList")!;
         branches.DoubleTapped += (_, _) =>
         {
-            if (branches.SelectedItem is BranchItemViewModel b) Vm?.CheckoutBranchCommand.Execute(b);
+            if (branches.SelectedItem is BranchItemViewModel branch) Vm?.CheckoutBranchCommand.Execute(branch);
         };
         branches.SelectionChanged += (_, _) =>
         {
-            if (branches.SelectedItem is BranchItemViewModel b) ScrollToCommit(commits, b.Ref.Sha);
+            if (branches.SelectedItem is BranchItemViewModel branch) ScrollToCommit(commits, branch.Ref.Sha);
         };
 
         var remotes = this.FindControl<ListBox>("RemoteBranchList")!;
         remotes.SelectionChanged += (_, _) =>
         {
-            if (remotes.SelectedItem is BranchItemViewModel b) ScrollToCommit(commits, b.Ref.Sha);
+            if (remotes.SelectedItem is BranchItemViewModel branch) ScrollToCommit(commits, branch.Ref.Sha);
         };
 
         var prs = this.FindControl<ListBox>("PullRequestList")!;
         prs.DoubleTapped += (_, _) =>
         {
-            if (prs.SelectedItem is PullRequestItemViewModel p) Vm?.OpenPullRequestCommand.Execute(p);
+            if (prs.SelectedItem is PullRequestItemViewModel pullRequest) Vm?.OpenPullRequestCommand.Execute(pullRequest);
         };
 
         var recent = this.FindControl<ListBox>("RecentList")!;
         recent.DoubleTapped += (_, _) =>
         {
-            if (recent.SelectedItem is string p) Vm?.OpenRecentCommand.Execute(p);
+            if (recent.SelectedItem is string path) Vm?.OpenRecentCommand.Execute(path);
         };
 
         var commitBox = this.FindControl<TextBox>("CommitMessageBox")!;
@@ -120,7 +120,7 @@ public partial class MainWindow : Window
     private void ScrollToCommit(ListBox commits, string sha)
     {
         if (Vm is not { } vm) return;
-        var row = vm.Commits.FirstOrDefault(c => c.Commit.Sha == sha);
+        var row = vm.Commits.FirstOrDefault(candidate => candidate.Commit.Sha == sha);
         if (row == null) return;
         vm.SelectedCommit = row;
         commits.ScrollIntoView(row);

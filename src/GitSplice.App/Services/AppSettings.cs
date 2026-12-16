@@ -52,7 +52,7 @@ public sealed class AppSettings
 
     public void AddRecent(string path)
     {
-        RecentRepositories.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentRepositories.RemoveAll(existing => string.Equals(existing, path, StringComparison.OrdinalIgnoreCase));
         RecentRepositories.Insert(0, path);
         if (RecentRepositories.Count > 15) RecentRepositories.RemoveRange(15, RecentRepositories.Count - 15);
         LastRepository = path;

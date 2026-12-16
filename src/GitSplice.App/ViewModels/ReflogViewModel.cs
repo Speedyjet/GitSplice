@@ -58,8 +58,8 @@ public sealed partial class ReflogViewModel : ObservableObject
         if (Refs.Count == 0)
         {
             Refs.Add("HEAD");
-            foreach (var r in (await _repo.GetRefsAsync()).Where(r => r.Kind == RefKind.LocalBranch))
-                Refs.Add(r.FullName);
+            foreach (var gitRef in (await _repo.GetRefsAsync()).Where(gitRef => gitRef.Kind == RefKind.LocalBranch))
+                Refs.Add(gitRef.FullName);
             OnPropertyChanged(nameof(RefName)); // let the combo box pick up the selection now that it has items
         }
         await ReloadAsync();
@@ -76,13 +76,13 @@ public sealed partial class ReflogViewModel : ObservableObject
             // Commits not reachable from any branch, tag or remote are the ones you might want back.
             var reachable = await ReachableAsync(entries.Select(e => e.Sha).Distinct().ToList());
             Entries.Clear();
-            foreach (var e in entries)
+            foreach (var entry in entries)
             {
-                var row = new ReflogRowViewModel { Entry = e, Reachable = reachable.Contains(e.Sha) };
+                var row = new ReflogRowViewModel { Entry = entry, Reachable = reachable.Contains(entry.Sha) };
                 if (OnlyLost && row.Reachable) continue;
                 Entries.Add(row);
             }
-            var lost = entries.Select(e => e.Sha).Distinct().Count(s => !reachable.Contains(s));
+            var lost = entries.Select(e => e.Sha).Distinct().Count(sha => !reachable.Contains(sha));
             Status = $"{entries.Count} entries · {lost} commit(s) not on any branch. Right-click an entry to restore it.";
         }
         catch (Exception ex) { Status = ex.Message; }
@@ -93,9 +93,9 @@ public sealed partial class ReflogViewModel : ObservableObject
         var set = new HashSet<string>();
         if (shas.Count == 0) return set;
         // Everything reachable from refs (not from the reflog) among the candidates.
-        var r = await _repo.RunRawAsync(new[] { "rev-list", "--branches", "--tags", "--remotes", "--max-count=20000" });
-        var all = r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
-        foreach (var s in shas) if (all.Contains(s)) set.Add(s);
+        var result = await _repo.RunRawAsync(new[] { "rev-list", "--branches", "--tags", "--remotes", "--max-count=20000" });
+        var all = result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+        foreach (var sha in shas) if (all.Contains(sha)) set.Add(sha);
         return set;
     }
 
@@ -140,8 +140,8 @@ public sealed partial class ReflogViewModel : ObservableObject
         };
         if (!await Dialogs.FormAsync(Window, "Undo to this point",
                 $"Move '{branch}' back to {row.Selector} ({row.ShortSha}):\n{row.Action}\n\nUse this to undo a rebase, reset or merge.", new[] { mode }, "Reset")) return;
-        var m = mode.Value.StartsWith("Hard") ? ResetMode.Hard : mode.Value.StartsWith("Soft") ? ResetMode.Soft : ResetMode.Keep;
-        await RunAsync("Reset", () => _repo.ResetAsync(row.Entry.Sha, m));
+        var resetMode = mode.Value.StartsWith("Hard") ? ResetMode.Hard : mode.Value.StartsWith("Soft") ? ResetMode.Soft : ResetMode.Keep;
+        await RunAsync("Reset", () => _repo.ResetAsync(row.Entry.Sha, resetMode));
     }
 
     [RelayCommand]

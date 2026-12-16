@@ -20,23 +20,23 @@ public static class ParserTests
             "? untracked.txt",
             "",
         });
-        var st = StatusParser.Parse(output);
-        Assert.Equal("feature/x", st.BranchHead);
-        Assert.Equal("origin/feature/x", st.Upstream);
-        Assert.Equal(2, st.Ahead);
-        Assert.Equal(3, st.Behind);
-        Assert.Equal(4, st.Files.Count);
-        var renamed = st.Files.Single(f => f.Path == "new name.txt");
+        var status = StatusParser.Parse(output);
+        Assert.Equal("feature/x", status.BranchHead);
+        Assert.Equal("origin/feature/x", status.Upstream);
+        Assert.Equal(2, status.Ahead);
+        Assert.Equal(3, status.Behind);
+        Assert.Equal(4, status.Files.Count);
+        var renamed = status.Files.Single(entry => entry.Path == "new name.txt");
         Assert.Equal("old name.txt", renamed.OrigPath);
         Assert.True(renamed.HasStaged);
         Assert.False(renamed.HasUnstaged);
-        var mod = st.Files.Single(f => f.Path == "src/file with space.cs");
-        Assert.True(mod.HasUnstaged);
-        Assert.False(mod.HasStaged);
-        var c = st.Files.Single(f => f.IsConflict);
-        Assert.Equal("UU", c.ConflictCode);
-        Assert.False(c.HasStaged);
-        Assert.True(st.Files.Single(f => f.Path == "untracked.txt").IsUntracked);
+        var modified = status.Files.Single(entry => entry.Path == "src/file with space.cs");
+        Assert.True(modified.HasUnstaged);
+        Assert.False(modified.HasStaged);
+        var conflict = status.Files.Single(entry => entry.IsConflict);
+        Assert.Equal("UU", conflict.ConflictCode);
+        Assert.False(conflict.HasStaged);
+        Assert.True(status.Files.Single(entry => entry.Path == "untracked.txt").IsUntracked);
     }
 
     [Test]
@@ -54,8 +54,8 @@ public static class ParserTests
         Assert.Equal("on usb drive", list[1].LockReason);
         Assert.True(list[2].IsPrunable);
 
-        var z = text.Replace('\n', '\0');
-        var list2 = WorktreeParser.Parse(z, true);
+        var nulSeparated = text.Replace('\n', '\0');
+        var list2 = WorktreeParser.Parse(nulSeparated, true);
         Assert.Equal(3, list2.Count);
         Assert.Equal("old", list2[2].Branch);
     }
@@ -88,10 +88,10 @@ public static class ParserTests
     [Test]
     public static void Diff_ParsesHunksAndLineNumbers()
     {
-        var d = DiffParser.Parse(SampleDiff).Single();
-        Assert.Equal("f.txt", d.Path);
-        Assert.Equal(1, d.Hunks.Count);
-        var lines = d.Hunks[0].Lines;
+        var diff = DiffParser.Parse(SampleDiff).Single();
+        Assert.Equal("f.txt", diff.Path);
+        Assert.Equal(1, diff.Hunks.Count);
+        var lines = diff.Hunks[0].Lines;
         Assert.Equal(6, lines.Count);
         Assert.Equal(DiffLineKind.Removed, lines[1].Kind);
         Assert.Equal(2, lines[1].OldNumber);
@@ -102,10 +102,10 @@ public static class ParserTests
     [Test]
     public static void PatchBuilder_ForwardSelectsSubset()
     {
-        var d = DiffParser.Parse(SampleDiff).Single();
+        var diff = DiffParser.Parse(SampleDiff).Single();
         // select only the "two" -> "TWO" change
-        var sel = new HashSet<(int, int)> { (0, 1), (0, 2) };
-        var patch = PatchBuilder.Build(d, sel, PatchBuilder.Mode.Forward)!;
+        var selection = new HashSet<(int, int)> { (0, 1), (0, 2) };
+        var patch = PatchBuilder.Build(diff, selection, PatchBuilder.Mode.Forward)!;
         Assert.Contains("-two\n+TWO\n", patch);
         Assert.Contains(" four\n", patch); // unselected removal becomes context
         Assert.False(patch.Contains("+FOUR"), "unselected addition must be dropped");
@@ -115,9 +115,9 @@ public static class ParserTests
     [Test]
     public static void PatchBuilder_ReverseSelectsSubset()
     {
-        var d = DiffParser.Parse(SampleDiff).Single();
-        var sel = new HashSet<(int, int)> { (0, 4), (0, 5) };
-        var patch = PatchBuilder.Build(d, sel, PatchBuilder.Mode.Reverse)!;
+        var diff = DiffParser.Parse(SampleDiff).Single();
+        var selection = new HashSet<(int, int)> { (0, 4), (0, 5) };
+        var patch = PatchBuilder.Build(diff, selection, PatchBuilder.Mode.Reverse)!;
         Assert.Contains(" TWO\n", patch); // unselected addition becomes context
         Assert.False(patch.Contains("-two"), "unselected removal must be dropped");
         Assert.Contains("-four\n+FOUR\n", patch);
@@ -162,7 +162,7 @@ public static class ParserTests
         Assert.Equal(1, rows[1].NodeLane); // b1 in second lane
         Assert.Equal(0, rows[2].NodeLane); // a2 back in lane 0
         Assert.Equal(0, rows[3].NodeLane); // a1 stays in the leftmost lane
-        Assert.True(rows[2].Segments.Any(s => s.Half == GraphSegmentHalf.Bottom && s.FromLane == 1 && s.ToLane == 0), "side lane joins lane 0");
+        Assert.True(rows[2].Segments.Any(segment => segment.Half == GraphSegmentHalf.Bottom && segment.FromLane == 1 && segment.ToLane == 0), "side lane joins lane 0");
     }
 
     [Test]

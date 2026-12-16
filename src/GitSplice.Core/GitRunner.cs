@@ -14,8 +14,8 @@ public sealed record GitResult(int ExitCode, string StdOut, string StdErr, strin
     {
         get
         {
-            var err = StdErr.Trim();
-            return err.Length > 0 ? err : StdOut.Trim();
+            var error = StdErr.Trim();
+            return error.Length > 0 ? error : StdOut.Trim();
         }
     }
 }
@@ -62,13 +62,13 @@ public sealed class GitRunner
     /// <summary>Locates git on PATH or in the default Git for Windows install locations.</summary>
     public static string FindGit()
     {
-        var exe = IsWindows ? "git.exe" : "git";
+        var executableName = IsWindows ? "git.exe" : "git";
         var path = System.Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             try
             {
-                var candidate = Path.Combine(dir.Trim('"'), exe);
+                var candidate = Path.Combine(dir.Trim('"'), executableName);
                 if (File.Exists(candidate)) return candidate;
             }
             catch (ArgumentException) { }
@@ -82,14 +82,14 @@ public sealed class GitRunner
                 System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFilesX86),
                 Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Programs"),
             };
-            foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r)))
+            foreach (var root in roots.Where(root => !string.IsNullOrEmpty(root)))
             {
                 var candidate = Path.Combine(root, "Git", "cmd", "git.exe");
                 if (File.Exists(candidate)) return candidate;
             }
         }
 
-        return exe;
+        return executableName;
     }
 
     public Task<GitResult> RunAsync(string workingDirectory, IEnumerable<string> args, CancellationToken ct = default)
@@ -107,7 +107,7 @@ public sealed class GitRunner
         };
         argList.AddRange(args);
 
-        var psi = new ProcessStartInfo
+        var startInfo = new ProcessStartInfo
         {
             FileName = GitExecutable,
             WorkingDirectory = workingDirectory,
@@ -120,26 +120,26 @@ public sealed class GitRunner
             StandardErrorEncoding = new UTF8Encoding(false),
             StandardInputEncoding = new UTF8Encoding(false),
         };
-        foreach (var a in argList) psi.ArgumentList.Add(a);
+        foreach (var argument in argList) startInfo.ArgumentList.Add(argument);
 
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        psi.Environment["GIT_OPTIONAL_LOCKS"] = "0";
-        psi.Environment["GIT_PAGER"] = "cat";
-        psi.Environment["LC_ALL"] = "C";
-        psi.Environment["LANGUAGE"] = "en";
+        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+        startInfo.Environment["GIT_PAGER"] = "cat";
+        startInfo.Environment["LC_ALL"] = "C";
+        startInfo.Environment["LANGUAGE"] = "en";
         // Never let git block on an interactive editor unless the caller provides one.
-        psi.Environment["GIT_EDITOR"] = "true";
+        startInfo.Environment["GIT_EDITOR"] = "true";
         if (options.Environment != null)
         {
-            foreach (var (k, v) in options.Environment)
+            foreach (var (name, value) in options.Environment)
             {
-                if (v == null) psi.Environment.Remove(k);
-                else psi.Environment[k] = v;
+                if (value == null) startInfo.Environment.Remove(name);
+                else startInfo.Environment[name] = value;
             }
         }
 
-        var sw = Stopwatch.StartNew();
-        using var process = new Process { StartInfo = psi };
+        var stopwatch = Stopwatch.StartNew();
+        using var process = new Process { StartInfo = startInfo };
         try
         {
             process.Start();
@@ -174,12 +174,12 @@ public sealed class GitRunner
 
         var stdout = await stdoutTask.ConfigureAwait(false);
         var stderr = await stderrTask.ConfigureAwait(false);
-        sw.Stop();
+        stopwatch.Stop();
 
         var exit = process.ExitCode;
         if (exit != 0 && options.AcceptedExitCodes?.Contains(exit) == true) exit = 0;
 
-        var result = new GitResult(exit, stdout, stderr, FormatCommandLine(args), workingDirectory, sw.Elapsed);
+        var result = new GitResult(exit, stdout, stderr, FormatCommandLine(args), workingDirectory, stopwatch.Elapsed);
         if (!options.Quiet) CommandExecuted?.Invoke(result);
         return result;
     }
@@ -187,23 +187,23 @@ public sealed class GitRunner
     private static string FormatCommandLine(IEnumerable<string> args)
     {
         var sb = new StringBuilder("git");
-        foreach (var a in args)
+        foreach (var argument in args)
         {
             sb.Append(' ');
-            if (a.Length == 0 || a.Any(c => char.IsWhiteSpace(c) || c == '"'))
-                sb.Append('"').Append(a.Replace("\"", "\\\"")).Append('"');
+            if (argument.Length == 0 || argument.Any(character => char.IsWhiteSpace(character) || character == '"'))
+                sb.Append('"').Append(argument.Replace("\"", "\\\"")).Append('"');
             else
-                sb.Append(a);
+                sb.Append(argument);
         }
-        var s = sb.ToString();
-        return s.Length > 400 ? s[..400] + "…" : s;
+        var commandLine = sb.ToString();
+        return commandLine.Length > 400 ? commandLine[..400] + "…" : commandLine;
     }
 
     /// <summary>Returns the installed git version, e.g. (2, 45, 1).</summary>
     public async Task<Version> GetVersionAsync()
     {
-        var r = await RunAsync(System.Environment.CurrentDirectory, new[] { "--version" }, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        return ParseVersion(r.StdOut);
+        var result = await RunAsync(System.Environment.CurrentDirectory, new[] { "--version" }, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        return ParseVersion(result.StdOut);
     }
 
     internal static Version ParseVersion(string text) => Parsing.TextParsing.ParseGitVersion(text);

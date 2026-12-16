@@ -96,29 +96,29 @@ public sealed partial class Repository
         }
         var range = baseSha == null ? "HEAD" : $"{baseSha}..HEAD";
 
-        var r = await QueryAsync("log", "--reverse", "--topo-order", "--no-merges",
+        var result = await QueryAsync("log", "--reverse", "--topo-order", "--no-merges",
             "--format=%H%x1f%an%x1f%at%x1f%s%x1e", range, "--").ConfigureAwait(false);
         var merges = await QueryAsync("rev-list", "--merges", "--count", range, "--").ConfigureAwait(false);
 
         var refs = await GetRefsAsync().ConfigureAwait(false);
-        var bySha = refs.Where(x => x.Kind == RefKind.LocalBranch)
-                        .GroupBy(x => x.Sha)
-                        .ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToList());
+        var bySha = refs.Where(gitRef => gitRef.Kind == RefKind.LocalBranch)
+                        .GroupBy(gitRef => gitRef.Sha)
+                        .ToDictionary(group => group.Key, group => group.Select(gitRef => gitRef.Name).ToList());
 
         var items = new List<RebasePlanItem>();
-        foreach (var raw in r.StdOut.Split('\x1e'))
+        foreach (var raw in result.StdOut.Split('\x1e'))
         {
-            var rec = raw.Trim('\n', '\r');
-            if (rec.Length == 0) continue;
-            var f = rec.Split('\x1f');
-            if (f.Length < 4) continue;
+            var record = raw.Trim('\n', '\r');
+            if (record.Length == 0) continue;
+            var fields = record.Split('\x1f');
+            if (fields.Length < 4) continue;
             items.Add(new RebasePlanItem
             {
-                Sha = f[0],
-                Author = f[1],
-                Date = Parsing.LogParser.FromUnix(f[2]),
-                Subject = f[3],
-                Branches = bySha.TryGetValue(f[0], out var b) ? b : new List<string>(),
+                Sha = fields[0],
+                Author = fields[1],
+                Date = Parsing.LogParser.FromUnix(fields[2]),
+                Subject = fields[3],
+                Branches = bySha.TryGetValue(fields[0], out var branches) ? branches : new List<string>(),
             });
         }
 
@@ -127,7 +127,7 @@ public sealed partial class Repository
             BaseSha = baseSha,
             CurrentBranch = await GetCurrentBranchAsync().ConfigureAwait(false),
             Items = items,
-            MergeCount = int.TryParse(merges.StdOut.Trim(), out var m) ? m : 0,
+            MergeCount = int.TryParse(merges.StdOut.Trim(), out var mergeCount) ? mergeCount : 0,
         };
     }
 
@@ -136,14 +136,14 @@ public sealed partial class Repository
     {
         var errors = new List<string>();
         bool hasTarget = false;
-        foreach (var it in items)
+        foreach (var item in items)
         {
-            switch (it.Action)
+            switch (item.Action)
             {
                 case RebaseAction.Squash:
                 case RebaseAction.Fixup:
                     if (!hasTarget)
-                        errors.Add($"'{it.ShortSha} {it.Subject}' cannot be {it.Action.ToString().ToLowerInvariant()}ed: there is no earlier commit to combine it with.");
+                        errors.Add($"'{item.ShortSha} {item.Subject}' cannot be {item.Action.ToString().ToLowerInvariant()}ed: there is no earlier commit to combine it with.");
                     break;
                 case RebaseAction.Pick:
                 case RebaseAction.Reword:
@@ -151,13 +151,13 @@ public sealed partial class Repository
                     hasTarget = true;
                     break;
                 case RebaseAction.Exec:
-                    if (string.IsNullOrWhiteSpace(it.Command)) errors.Add("An exec step has no command.");
+                    if (string.IsNullOrWhiteSpace(item.Command)) errors.Add("An exec step has no command.");
                     break;
             }
-            if (it.Action == RebaseAction.Reword && it.NewMessage != null && string.IsNullOrWhiteSpace(it.NewMessage))
-                errors.Add($"'{it.ShortSha}' has an empty commit message.");
+            if (item.Action == RebaseAction.Reword && item.NewMessage != null && string.IsNullOrWhiteSpace(item.NewMessage))
+                errors.Add($"'{item.ShortSha}' has an empty commit message.");
         }
-        if (items.Count > 0 && items.All(i => i.Action == RebaseAction.Drop))
+        if (items.Count > 0 && items.All(item => item.Action == RebaseAction.Drop))
             errors.Add("All commits are dropped. Use Reset instead if that is what you want.");
         return errors;
     }
@@ -185,42 +185,42 @@ public sealed partial class Repository
                 sb.Append("exec git commit --amend --allow-empty --no-verify --cleanup=strip -F ")
                   .Append(Parsing.PathUtil.ShellQuote(file)).Append('\n');
             }
-            foreach (var b in groupRefs) sb.Append("update-ref refs/heads/").Append(b).Append('\n');
+            foreach (var branch in groupRefs) sb.Append("update-ref refs/heads/").Append(branch).Append('\n');
             groupMessage = null;
             groupRefs.Clear();
             groupOpen = false;
         }
 
-        IEnumerable<string> RefsOf(RebasePlanItem it)
-            => updatableBranches == null ? Enumerable.Empty<string>() : it.Branches.Where(updatableBranches.Contains);
+        IEnumerable<string> RefsOf(RebasePlanItem planItem)
+            => updatableBranches == null ? Enumerable.Empty<string>() : planItem.Branches.Where(updatableBranches.Contains);
 
-        foreach (var it in items)
+        foreach (var item in items)
         {
-            var subject = it.Subject.Replace('\n', ' ').Replace('\r', ' ');
-            switch (it.Action)
+            var subject = item.Subject.Replace('\n', ' ').Replace('\r', ' ');
+            switch (item.Action)
             {
                 case RebaseAction.Pick:
                 case RebaseAction.Reword:
                 case RebaseAction.Edit:
                     Flush();
-                    sb.Append(it.Action == RebaseAction.Edit ? "edit " : "pick ").Append(it.Sha).Append(' ').Append(subject).Append('\n');
+                    sb.Append(item.Action == RebaseAction.Edit ? "edit " : "pick ").Append(item.Sha).Append(' ').Append(subject).Append('\n');
                     groupOpen = true;
-                    groupMessage = it.Action == RebaseAction.Pick && it.NewMessage == null ? null : it.NewMessage;
-                    groupRefs.AddRange(RefsOf(it));
+                    groupMessage = item.Action == RebaseAction.Pick && item.NewMessage == null ? null : item.NewMessage;
+                    groupRefs.AddRange(RefsOf(item));
                     break;
                 case RebaseAction.Squash:
                 case RebaseAction.Fixup:
-                    sb.Append(it.Action == RebaseAction.Squash ? "squash " : "fixup ").Append(it.Sha).Append(' ').Append(subject).Append('\n');
-                    groupRefs.AddRange(RefsOf(it));
+                    sb.Append(item.Action == RebaseAction.Squash ? "squash " : "fixup ").Append(item.Sha).Append(' ').Append(subject).Append('\n');
+                    groupRefs.AddRange(RefsOf(item));
                     break;
                 case RebaseAction.Drop:
-                    sb.Append("drop ").Append(it.Sha).Append(' ').Append(subject).Append('\n');
-                    if (groupOpen) groupRefs.AddRange(RefsOf(it));
-                    else foreach (var b in RefsOf(it)) sb.Append("update-ref refs/heads/").Append(b).Append('\n');
+                    sb.Append("drop ").Append(item.Sha).Append(' ').Append(subject).Append('\n');
+                    if (groupOpen) groupRefs.AddRange(RefsOf(item));
+                    else foreach (var branch in RefsOf(item)) sb.Append("update-ref refs/heads/").Append(branch).Append('\n');
                     break;
                 case RebaseAction.Exec:
                     Flush();
-                    sb.Append("exec ").Append(it.Command?.Replace('\n', ' ')).Append('\n');
+                    sb.Append("exec ").Append(item.Command?.Replace('\n', ' ')).Append('\n');
                     break;
                 case RebaseAction.Break:
                     Flush();
@@ -228,7 +228,7 @@ public sealed partial class Repository
                     break;
                 case RebaseAction.Raw:
                     Flush();
-                    sb.Append(it.Command).Append('\n');
+                    sb.Append(item.Command).Append('\n');
                     break;
             }
         }
@@ -243,8 +243,8 @@ public sealed partial class Repository
         if (version < new Version(2, 38)) return null;
         var refs = await GetRefsAsync().ConfigureAwait(false);
         // The current branch is moved by the rebase itself; branches checked out in other worktrees cannot be moved.
-        return refs.Where(r => r.Kind == RefKind.LocalBranch && r.WorktreePath == null && !r.IsHead)
-                   .Select(r => r.Name).ToHashSet();
+        return refs.Where(gitRef => gitRef.Kind == RefKind.LocalBranch && gitRef.WorktreePath == null && !gitRef.IsHead)
+                   .Select(gitRef => gitRef.Name).ToHashSet();
     }
 
     // ---- running ------------------------------------------------------------------------
@@ -263,7 +263,7 @@ public sealed partial class Repository
         Directory.CreateDirectory(RebaseScratchDir);
         // Commits whose disappearance or new subject is expected (drop, squash, fixup, reword, edit, new message).
         File.WriteAllLines(Path.Combine(RebaseScratchDir, "expected-changes"),
-            plan.Items.Where(i => i.IsCommit && (i.Action != RebaseAction.Pick || i.NewMessage != null)).Select(i => i.Sha));
+            plan.Items.Where(item => item.IsCommit && (item.Action != RebaseAction.Pick || item.NewMessage != null)).Select(item => item.Sha));
         var todoFile = Path.Combine(RebaseScratchDir, "todo");
         File.WriteAllText(todoFile, todo, new UTF8Encoding(false));
 
@@ -308,8 +308,8 @@ public sealed partial class Repository
     public async Task<RebaseResult> RebaseSkipWithResultAsync()
     {
         // The skipped commit is left out on purpose: do not report it as dropped later.
-        var st = GetOperationState();
-        var current = st.StoppedSha ?? st.DoneLines.LastOrDefault()?.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
+        var state = GetOperationState();
+        var current = state.StoppedSha ?? state.DoneLines.LastOrDefault()?.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
         if (current != null)
         {
             var full = await ResolveAsync(current).ConfigureAwait(false) ?? current;
@@ -330,12 +330,12 @@ public sealed partial class Repository
 
     private async Task<RebaseResult> RunRebaseCommandAsync(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? env)
     {
-        var r = await Runner.RunAsync(WorkTree, args, new GitCallOptions { Environment = env }).ConfigureAwait(false);
-        var output = (r.StdOut + "\n" + r.StdErr).Trim();
+        var result = await Runner.RunAsync(WorkTree, args, new GitCallOptions { Environment = env }).ConfigureAwait(false);
+        var output = (result.StdOut + "\n" + result.StdErr).Trim();
         var state = GetOperationState();
         if (state.Operation != RepositoryOperation.Rebasing)
         {
-            if (!r.Success) throw new GitException(r);
+            if (!result.Success) throw new GitException(result);
             var (dropped, orig) = await FindUnexpectedlyDroppedAsync().ConfigureAwait(false);
             CleanRebaseScratch();
             return new RebaseResult(RebaseOutcome.Completed, output) { UnexpectedlyDropped = dropped, OriginalHead = orig };
@@ -364,8 +364,8 @@ public sealed partial class Repository
             int start = -1;
             for (int i = lines.Length - 1; i >= 0 && i >= lines.Length - 2000; i--)
             {
-                var msg = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
-                if (msg.Contains("(start)") && msg.Contains("rebase")) { start = i; break; }
+                var logMessage = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (logMessage.Contains("(start)") && logMessage.Contains("rebase")) { start = i; break; }
             }
             if (start < 0) return (result, null);
 
@@ -378,11 +378,11 @@ public sealed partial class Repository
             bool finished = false;
             for (int i = start + 1; i < lines.Length; i++)
             {
-                var msg = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
-                if (!msg.Contains("rebase")) continue;
-                if (msg.Contains("(finish)")) { finished = true; break; }
-                var colon = msg.IndexOf("): ", StringComparison.Ordinal);
-                if (colon > 0) applied.Add(msg[(colon + 3)..].Trim());
+                var logMessage = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (!logMessage.Contains("rebase")) continue;
+                if (logMessage.Contains("(finish)")) { finished = true; break; }
+                var colon = logMessage.IndexOf("): ", StringComparison.Ordinal);
+                if (colon > 0) applied.Add(logMessage[(colon + 3)..].Trim());
             }
             if (!finished) return (result, origTip);
 
@@ -390,14 +390,14 @@ public sealed partial class Repository
             var expected = File.Exists(expectedFile) ? File.ReadAllLines(expectedFile).ToHashSet() : new HashSet<string>();
 
             // Commits of the original branch that were not already upstream (git skips those on purpose).
-            var r = await TryQueryAsync("log", "--reverse", "--no-merges", "--right-only", "--cherry-pick",
+            var logResult = await TryQueryAsync("log", "--reverse", "--no-merges", "--right-only", "--cherry-pick",
                 "--format=%H%x1f%s", $"{onto}...{origTip}", "--").ConfigureAwait(false);
-            if (!r.Success) return (result, origTip);
-            foreach (var rec in r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            if (!logResult.Success) return (result, origTip);
+            foreach (var record in logResult.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                var f = rec.Split('\x1f');
-                if (f.Length < 2 || expected.Contains(f[0])) continue;
-                if (!applied.Contains(f[1].Trim())) result.Add(new DroppedCommit(f[0], f[1]));
+                var fields = record.Split('\x1f');
+                if (fields.Length < 2 || expected.Contains(fields[0])) continue;
+                if (!applied.Contains(fields[1].Trim())) result.Add(new DroppedCommit(fields[0], fields[1]));
             }
             return (result, origTip);
         }
@@ -482,7 +482,7 @@ public sealed partial class Repository
     }
 
     private static RebasePlanItem Find(RebasePlan plan, string sha)
-        => plan.Items.FirstOrDefault(i => i.Sha.StartsWith(sha, StringComparison.OrdinalIgnoreCase))
+        => plan.Items.FirstOrDefault(item => item.Sha.StartsWith(sha, StringComparison.OrdinalIgnoreCase))
            ?? throw new InvalidOperationException("Commit not found in the rebase range.");
 
     public async Task<RebaseResult> RewordCommitAsync(string sha, string message, RebaseOptions? options = null)
@@ -541,11 +541,11 @@ public sealed partial class Repository
     {
         var full = await ResolveAsync(sha).ConfigureAwait(false) ?? sha;
         var plan = await PlanFromAsync(full, later ? 1 : 2).ConfigureAwait(false);
-        var idx = plan.Items.FindIndex(i => i.Sha == full);
-        var other = later ? idx + 1 : idx - 1;
-        if (idx < 0 || other < 0 || other >= plan.Items.Count)
+        var commitIndex = plan.Items.FindIndex(item => item.Sha == full);
+        var other = later ? commitIndex + 1 : commitIndex - 1;
+        if (commitIndex < 0 || other < 0 || other >= plan.Items.Count)
             throw new InvalidOperationException(later ? "This is already the newest commit." : "This is already the oldest commit that can be moved.");
-        (plan.Items[idx], plan.Items[other]) = (plan.Items[other], plan.Items[idx]);
+        (plan.Items[commitIndex], plan.Items[other]) = (plan.Items[other], plan.Items[commitIndex]);
         return await StartInteractiveRebaseAsync(plan, options).ConfigureAwait(false);
     }
 

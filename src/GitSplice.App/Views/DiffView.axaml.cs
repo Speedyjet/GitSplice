@@ -21,15 +21,15 @@ public partial class DiffView : UserControl
         side.SelectionChanged += (_, _) =>
         {
             if (Main is { } vm)
-                vm.SelectedDiffLines = side.SelectedItems?.OfType<SideRowViewModel>().SelectMany(r => r.InlineLines).Distinct().ToList()
+                vm.SelectedDiffLines = side.SelectedItems?.OfType<SideRowViewModel>().SelectMany(row => row.InlineLines).Distinct().ToList()
                                        ?? new List<DiffLineViewModel>();
         };
 
         void Keys(object? _, KeyEventArgs e)
         {
-            if (Main is not { } vm || DataContext is not DiffViewModel d) return;
-            if (e.Key == Key.S && d.CanStage) { vm.StageLinesCommand.Execute(null); e.Handled = true; }
-            else if (e.Key == Key.U && d.CanUnstage) { vm.UnstageLinesCommand.Execute(null); e.Handled = true; }
+            if (Main is not { } vm || DataContext is not DiffViewModel diffView) return;
+            if (e.Key == Key.S && diffView.CanStage) { vm.StageLinesCommand.Execute(null); e.Handled = true; }
+            else if (e.Key == Key.U && diffView.CanUnstage) { vm.UnstageLinesCommand.Execute(null); e.Handled = true; }
         }
         list.KeyDown += Keys;
         side.KeyDown += Keys;

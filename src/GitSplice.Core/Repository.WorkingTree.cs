@@ -6,8 +6,8 @@ public sealed partial class Repository
 {
     public async Task<RepositoryStatus> GetStatusAsync()
     {
-        var r = await QueryAsync("status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all").ConfigureAwait(false);
-        return StatusParser.Parse(r.StdOut);
+        var result = await QueryAsync("status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all").ConfigureAwait(false);
+        return StatusParser.Parse(result.StdOut);
     }
 
     // Large path lists are passed through stdin to avoid command-line length limits on Windows.
@@ -47,12 +47,12 @@ public sealed partial class Repository
     /// <summary>Discards working tree changes. Untracked files are deleted.</summary>
     public async Task DiscardAsync(IReadOnlyCollection<FileStatusEntry> files)
     {
-        var untracked = files.Where(f => f.IsUntracked).Select(f => f.Path).ToList();
-        var tracked = files.Where(f => !f.IsUntracked && !f.IsIgnored).ToList();
+        var untracked = files.Where(file => file.IsUntracked).Select(file => file.Path).ToList();
+        var tracked = files.Where(file => !file.IsUntracked && !file.IsIgnored).ToList();
 
         // Newly added files (staged add) have nothing to restore to: remove them from index and disk.
-        var added = tracked.Where(f => f.Index == 'A').Select(f => f.Path).ToList();
-        var restore = tracked.Where(f => f.Index != 'A').Select(f => f.Path).ToList();
+        var added = tracked.Where(file => file.Index == 'A').Select(file => file.Path).ToList();
+        var restore = tracked.Where(file => file.Index != 'A').Select(file => file.Path).ToList();
 
         if (restore.Count > 0)
             await RunWithPathspecAsync(new[] { "restore", "--staged", "--worktree", "--source=HEAD" }, restore).ConfigureAwait(false);
@@ -61,12 +61,12 @@ public sealed partial class Repository
             await RunWithPathspecAsync(new[] { "rm", "--cached", "-q", "--ignore-unmatch" }, added).ConfigureAwait(false);
             untracked.AddRange(added);
         }
-        foreach (var rel in untracked) DeleteWorkingFile(rel);
+        foreach (var relativePath in untracked) DeleteWorkingFile(relativePath);
     }
 
-    private void DeleteWorkingFile(string rel)
+    private void DeleteWorkingFile(string relativePath)
     {
-        var full = Path.GetFullPath(Path.Combine(WorkTree, rel));
+        var full = Path.GetFullPath(Path.Combine(WorkTree, relativePath));
         // Never touch anything outside the working tree.
         if (!full.StartsWith(WorkTree, GitRunner.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return;
         if (File.Exists(full))
@@ -99,11 +99,11 @@ public sealed partial class Repository
     {
         if (file.IsUntracked && !staged)
         {
-            var r0 = await RunAsync(new[] { "diff", "--no-ext-diff", "--no-index", $"-U{context}", "--", "/dev/null", file.Path },
+            var untrackedDiff = await RunAsync(new[] { "diff", "--no-ext-diff", "--no-index", $"-U{context}", "--", "/dev/null", file.Path },
                 new GitCallOptions { Quiet = true, AcceptedExitCodes = new[] { 1 } }).ConfigureAwait(false);
-            var d = DiffParser.Parse(r0.StdOut).FirstOrDefault();
-            if (d != null) { d.NewPath = file.Path; d.OldPath = null; d.IsNewFile = true; }
-            return d;
+            var diff = DiffParser.Parse(untrackedDiff.StdOut).FirstOrDefault();
+            if (diff != null) { diff.NewPath = file.Path; diff.OldPath = null; diff.IsNewFile = true; }
+            return diff;
         }
 
         var args = new List<string> { "diff", "--no-ext-diff", "--no-renames", $"-U{context}" };
@@ -111,9 +111,9 @@ public sealed partial class Repository
         args.Add("--");
         args.Add(file.Path);
         if (staged && file.OrigPath != null) args.Add(file.OrigPath);
-        var r = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        var diffs = DiffParser.Parse(r.StdOut);
-        return diffs.FirstOrDefault(x => x.Path == file.Path) ?? diffs.FirstOrDefault();
+        var result = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        var diffs = DiffParser.Parse(result.StdOut);
+        return diffs.FirstOrDefault(diff => diff.Path == file.Path) ?? diffs.FirstOrDefault();
     }
 
     /// <summary>Stages the selected lines of an unstaged diff.</summary>

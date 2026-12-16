@@ -88,10 +88,10 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void OpenFile(FileItemViewModel? f)
+    private void OpenFile(FileItemViewModel? file)
     {
-        if (Repo == null || f == null) return;
-        var full = Path.Combine(Repo.WorkTree, f.Path);
+        if (Repo == null || file == null) return;
+        var full = Path.Combine(Repo.WorkTree, file.Path);
         try { Process.Start(new ProcessStartInfo(full) { UseShellExecute = true }); }
         catch (Exception ex) { StatusText = "Could not open file: " + ex.Message; }
     }
@@ -129,10 +129,10 @@ public sealed partial class MainViewModel
         }
         else
         {
-            var n = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.name" }, new GitCallOptions { Quiet = true });
-            var e = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.email" }, new GitCallOptions { Quiet = true });
-            curName = n.Success ? n.StdOut.Trim() : null;
-            curEmail = e.Success ? e.StdOut.Trim() : null;
+            var nameResult = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.name" }, new GitCallOptions { Quiet = true });
+            var emailResult = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.email" }, new GitCallOptions { Quiet = true });
+            curName = nameResult.Success ? nameResult.StdOut.Trim() : null;
+            curEmail = emailResult.Success ? emailResult.StdOut.Trim() : null;
         }
         const string scopeAll = "All repositories (git config --global)";
         const string scopeRepo = "Only this repository";
@@ -144,7 +144,7 @@ public sealed partial class MainViewModel
             Choices = Repo != null ? new[] { scopeAll, scopeRepo } : new[] { scopeAll },
             Value = repoOverride ? scopeRepo : scopeAll,
         };
-        var sizes = UiScale.Steps.Select(s => $"{s:P0}".Replace(" ", "")).ToList();
+        var sizes = UiScale.Steps.Select(step => $"{step:P0}".Replace(" ", "")).ToList();
         var size = new Dialogs.Field { Label = "Interface size (also Ctrl+ / Ctrl- / Ctrl+0)", Choices = sizes, Value = $"{UiScale.Value:P0}".Replace(" ", "") };
         var theme = new Dialogs.Field { Label = "Theme", Choices = new[] { "Dark", "Light" }, Value = _settings.DarkTheme ? "Dark" : "Light" };
         var git = new Dialogs.Field { Label = "Git executable (empty = auto-detect)", Value = _settings.GitPath ?? "", Hint = _runner.GitExecutable };
@@ -172,11 +172,11 @@ public sealed partial class MainViewModel
                 catch (Exception ex) { await ShowErrorAsync("Save name and e-mail", ex); }
             }
         }
-        var idx = sizes.IndexOf(size.Value);
-        if (idx >= 0) UiScale.Value = UiScale.Steps[idx];
+        var sizeIndex = sizes.IndexOf(size.Value);
+        if (sizeIndex >= 0) UiScale.Value = UiScale.Steps[sizeIndex];
         if ((theme.Value == "Dark") != _settings.DarkTheme) await ApplyThemeAsync(theme.Value == "Dark");
         _settings.GitPath = string.IsNullOrWhiteSpace(git.Value) ? null : git.Value.Trim();
-        if (int.TryParse(limit.Value, out var l) && l > 0) _settings.LogLimit = l;
+        if (int.TryParse(limit.Value, out var limitValue) && limitValue > 0) _settings.LogLimit = limitValue;
         _settings.PullRebase = pull.Checked;
         _settings.RebaseAutostash = stash.Checked;
         _settings.RebaseUpdateRefs = refs.Checked;
@@ -204,8 +204,8 @@ public sealed partial class MainViewModel
         if (Repo == null || file?.Status == null) return;
         try
         {
-            var d = await Repo.GetWorkingDiffAsync(file.Status, false, DiffSettings.Instance.ContextLines);
-            Diff = DiffViewModel.Create(file.Path + "  (conflict: " + file.Status.ConflictDescription + ")", d, DiffSource.Conflict, file);
+            var diff = await Repo.GetWorkingDiffAsync(file.Status, false, DiffSettings.Instance.ContextLines);
+            Diff = DiffViewModel.Create(file.Path + "  (conflict: " + file.Status.ConflictDescription + ")", diff, DiffSource.Conflict, file);
         }
         catch { }
     }
@@ -213,45 +213,45 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private Task StageSelectedAsync()
     {
-        var paths = SelectedUnstaged.Select(f => f.Path).ToList();
-        return paths.Count == 0 ? Task.CompletedTask : RunAsync("Stage", r => r.StageAsync(paths));
+        var paths = SelectedUnstaged.Select(file => file.Path).ToList();
+        return paths.Count == 0 ? Task.CompletedTask : RunAsync("Stage", repo => repo.StageAsync(paths));
     }
 
     [RelayCommand]
-    private Task StageFileAsync(FileItemViewModel? f)
-        => f == null ? Task.CompletedTask : RunAsync("Stage", r => r.StageAsync(new[] { f.Path }));
+    private Task StageFileAsync(FileItemViewModel? file)
+        => file == null ? Task.CompletedTask : RunAsync("Stage", repo => repo.StageAsync(new[] { file.Path }));
 
     [RelayCommand]
-    private Task StageAllAsync() => RunAsync("Stage all", r => r.StageAllAsync());
+    private Task StageAllAsync() => RunAsync("Stage all", repo => repo.StageAllAsync());
 
     [RelayCommand]
     private Task UnstageSelectedAsync()
     {
-        var paths = SelectedStaged.SelectMany(f => f.OldPath != null ? new[] { f.Path, f.OldPath } : new[] { f.Path }).ToList();
-        return paths.Count == 0 ? Task.CompletedTask : RunAsync("Unstage", r => r.UnstageAsync(paths));
+        var paths = SelectedStaged.SelectMany(file => file.OldPath != null ? new[] { file.Path, file.OldPath } : new[] { file.Path }).ToList();
+        return paths.Count == 0 ? Task.CompletedTask : RunAsync("Unstage", repo => repo.UnstageAsync(paths));
     }
 
     [RelayCommand]
-    private Task UnstageFileAsync(FileItemViewModel? f)
-        => f == null ? Task.CompletedTask : RunAsync("Unstage", r => r.UnstageAsync(f.OldPath != null ? new[] { f.Path, f.OldPath } : new[] { f.Path }));
+    private Task UnstageFileAsync(FileItemViewModel? file)
+        => file == null ? Task.CompletedTask : RunAsync("Unstage", repo => repo.UnstageAsync(file.OldPath != null ? new[] { file.Path, file.OldPath } : new[] { file.Path }));
 
     [RelayCommand]
-    private Task UnstageAllAsync() => RunAsync("Unstage all", r => r.UnstageAllAsync());
+    private Task UnstageAllAsync() => RunAsync("Unstage all", repo => repo.UnstageAllAsync());
 
     [RelayCommand]
     private async Task DiscardSelectedAsync()
     {
         if (Owner == null || SelectedUnstaged.Count == 0) return;
-        var files = SelectedUnstaged.Where(f => f.Status != null).Select(f => f.Status!).ToList();
-        var untracked = files.Count(f => f.IsUntracked);
-        var msg = $"Discard changes in {files.Count} file(s)?" + (untracked > 0 ? $"\n{untracked} untracked file(s) will be deleted." : "") + "\nThis cannot be undone.";
-        if (!await Dialogs.ConfirmAsync(Owner, "Discard changes", msg, "Discard", destructive: true)) return;
-        await RunAsync("Discard", async r =>
+        var files = SelectedUnstaged.Where(file => file.Status != null).Select(file => file.Status!).ToList();
+        var untracked = files.Count(file => file.IsUntracked);
+        var question = $"Discard changes in {files.Count} file(s)?" + (untracked > 0 ? $"\n{untracked} untracked file(s) will be deleted." : "") + "\nThis cannot be undone.";
+        if (!await Dialogs.ConfirmAsync(Owner, "Discard changes", question, "Discard", destructive: true)) return;
+        await RunAsync("Discard", async repo =>
         {
-            var tracked = files.Where(f => !f.IsUntracked).Select(f => f.Path).ToList();
-            if (tracked.Count > 0) await r.DiscardUnstagedAsync(tracked);
-            var untr = files.Where(f => f.IsUntracked).ToList();
-            if (untr.Count > 0) await r.DiscardAsync(untr);
+            var tracked = files.Where(file => !file.IsUntracked).Select(file => file.Path).ToList();
+            if (tracked.Count > 0) await repo.DiscardUnstagedAsync(tracked);
+            var untr = files.Where(file => file.IsUntracked).ToList();
+            if (untr.Count > 0) await repo.DiscardAsync(untr);
         });
     }
 
@@ -261,54 +261,54 @@ public sealed partial class MainViewModel
         if (Owner == null || Repo == null) return;
         if (!await Dialogs.ConfirmAsync(Owner, "Discard all changes",
                 "Discard ALL staged and unstaged changes and delete untracked files?\nThis cannot be undone.", "Discard all", destructive: true)) return;
-        await RunAsync("Discard all", async r =>
+        await RunAsync("Discard all", async repo =>
         {
-            var st = await r.GetStatusAsync();
-            await r.DiscardAsync(st.Files.Where(f => !f.IsConflict).ToList());
+            var status = await repo.GetStatusAsync();
+            await repo.DiscardAsync(status.Files.Where(file => !file.IsConflict).ToList());
         });
     }
 
     // Line / hunk staging from the diff view
     private HashSet<(int, int)> SelectedChangeLines()
-        => SelectedDiffLines.Where(l => l.Line is { IsChange: true }).Select(l => (l.Line!.HunkIndex, l.Line.LineIndex)).ToHashSet();
+        => SelectedDiffLines.Where(line => line.Line is { IsChange: true }).Select(line => (line.Line!.HunkIndex, line.Line.LineIndex)).ToHashSet();
 
     private HashSet<(int, int)> SelectedOrHunkLines()
     {
-        var sel = SelectedChangeLines();
-        if (sel.Count > 0) return sel;
+        var selection = SelectedChangeLines();
+        if (selection.Count > 0) return selection;
         // A selected hunk header selects the whole hunk.
-        var hunks = SelectedDiffLines.Where(l => l.IsHunkHeader && l.Hunk != null).Select(l => l.Hunk!).ToList();
-        foreach (var h in hunks)
-            foreach (var l in h.Lines.Where(l => l.IsChange)) sel.Add((h.Index, l.LineIndex));
-        return sel;
+        var hunks = SelectedDiffLines.Where(line => line.IsHunkHeader && line.Hunk != null).Select(line => line.Hunk!).ToList();
+        foreach (var hunk in hunks)
+            foreach (var changeLine in hunk.Lines.Where(candidate => candidate.IsChange)) selection.Add((hunk.Index, changeLine.LineIndex));
+        return selection;
     }
 
     [RelayCommand]
     private Task StageLinesAsync()
     {
-        var d = Diff;
-        var sel = SelectedOrHunkLines();
-        if (d?.Diff == null || d.File?.Status == null || sel.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return Task.CompletedTask; }
-        return RunAsync("Stage lines", r => r.StageLinesAsync(d.File.Status, d.Diff, sel));
+        var diffView = Diff;
+        var selection = SelectedOrHunkLines();
+        if (diffView?.Diff == null || diffView.File?.Status == null || selection.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return Task.CompletedTask; }
+        return RunAsync("Stage lines", repo => repo.StageLinesAsync(diffView.File.Status, diffView.Diff, selection));
     }
 
     [RelayCommand]
     private Task UnstageLinesAsync()
     {
-        var d = Diff;
-        var sel = SelectedOrHunkLines();
-        if (d?.Diff == null || sel.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return Task.CompletedTask; }
-        return RunAsync("Unstage lines", r => r.UnstageLinesAsync(d.Diff, sel));
+        var diffView = Diff;
+        var selection = SelectedOrHunkLines();
+        if (diffView?.Diff == null || selection.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return Task.CompletedTask; }
+        return RunAsync("Unstage lines", repo => repo.UnstageLinesAsync(diffView.Diff, selection));
     }
 
     [RelayCommand]
     private async Task DiscardLinesAsync()
     {
-        var d = Diff;
-        var sel = SelectedOrHunkLines();
-        if (Owner == null || d?.Diff == null || sel.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return; }
-        if (!await Dialogs.ConfirmAsync(Owner, "Discard lines", $"Discard {sel.Count} changed line(s) from the working tree?", "Discard", true)) return;
-        await RunAsync("Discard lines", r => r.DiscardLinesAsync(d.Diff, sel));
+        var diffView = Diff;
+        var selection = SelectedOrHunkLines();
+        if (Owner == null || diffView?.Diff == null || selection.Count == 0) { StatusText = "Select lines or a hunk header in the diff first."; return; }
+        if (!await Dialogs.ConfirmAsync(Owner, "Discard lines", $"Discard {selection.Count} changed line(s) from the working tree?", "Discard", true)) return;
+        await RunAsync("Discard lines", repo => repo.DiscardLinesAsync(diffView.Diff, selection));
     }
 
     partial void OnAmendChanged(bool value)
@@ -339,11 +339,11 @@ public sealed partial class MainViewModel
                 return;
             }
             if (!await Dialogs.ConfirmAsync(Owner, "Commit", "Nothing is staged. Stage all changes and commit them?", "Stage all & commit")) return;
-            if (!await RunAsync("Stage all", r => r.StageAllAsync(), refresh: false)) return;
+            if (!await RunAsync("Stage all", repo => repo.StageAllAsync(), refresh: false)) return;
         }
-        var msg = CommitMessage;
+        var commitMessage = CommitMessage;
         var amend = Amend;
-        if (await RunAsync(amend ? "Amend commit" : "Commit", r => r.CommitAsync(msg, new Repository.CommitOptions { Amend = amend })))
+        if (await RunAsync(amend ? "Amend commit" : "Commit", repo => repo.CommitAsync(commitMessage, new Repository.CommitOptions { Amend = amend })))
         {
             CommitMessage = "";
             Amend = false;
@@ -353,36 +353,36 @@ public sealed partial class MainViewModel
     // ---- conflicts ---------------------------------------------------------------------------
 
     [RelayCommand]
-    private async Task TakeOursAsync(FileItemViewModel? f)
+    private async Task TakeOursAsync(FileItemViewModel? file)
     {
-        if (f?.Status == null || Repo == null || Owner == null) return;
+        if (file?.Status == null || Repo == null || Owner == null) return;
         if (Repo.OursDiscardsYourCommit)
         {
             var (ours, theirs) = await Repo.GetConflictSideLabelsAsync();
             if (!await Dialogs.ConfirmAsync(Owner, "Keep the other branch's version?",
-                    $"\"Ours\" here means {ours}.\nThe change from {theirs} in {f.Path} will be thrown away; if it was the commit's only change, the commit disappears.",
+                    $"\"Ours\" here means {ours}.\nThe change from {theirs} in {file.Path} will be thrown away; if it was the commit's only change, the commit disappears.",
                     "Keep it anyway", destructive: true)) return;
         }
-        await RunAsync("Resolve (ours)", r => r.ResolveWithSideAsync(f.Status, ours: true));
+        await RunAsync("Resolve (ours)", repo => repo.ResolveWithSideAsync(file.Status, ours: true));
     }
 
     [RelayCommand]
-    private Task TakeTheirsAsync(FileItemViewModel? f)
-        => f?.Status == null ? Task.CompletedTask : RunAsync("Resolve (theirs)", r => r.ResolveWithSideAsync(f.Status, ours: false));
+    private Task TakeTheirsAsync(FileItemViewModel? file)
+        => file?.Status == null ? Task.CompletedTask : RunAsync("Resolve (theirs)", repo => repo.ResolveWithSideAsync(file.Status, ours: false));
 
     [RelayCommand]
-    private Task MarkResolvedAsync(FileItemViewModel? f)
-        => f == null ? Task.CompletedTask : RunAsync("Mark resolved", r => r.MarkResolvedAsync(new[] { f.Path }));
+    private Task MarkResolvedAsync(FileItemViewModel? file)
+        => file == null ? Task.CompletedTask : RunAsync("Mark resolved", repo => repo.MarkResolvedAsync(new[] { file.Path }));
 
     [RelayCommand]
-    private Task ExternalMergeToolAsync(FileItemViewModel? f)
-        => f == null ? Task.CompletedTask : RunAsync("Merge tool", r => r.RunMergeToolAsync(f.Path));
+    private Task ExternalMergeToolAsync(FileItemViewModel? file)
+        => file == null ? Task.CompletedTask : RunAsync("Merge tool", repo => repo.RunMergeToolAsync(file.Path));
 
     [RelayCommand]
-    private async Task ResolveConflictAsync(FileItemViewModel? f)
+    private async Task ResolveConflictAsync(FileItemViewModel? file)
     {
-        if (Repo == null || Owner == null || f?.Status == null) return;
-        var vm = new ConflictViewModel(Repo, f.Status);
+        if (Repo == null || Owner == null || file?.Status == null) return;
+        var vm = new ConflictViewModel(Repo, file.Status);
         await vm.LoadAsync();
         var win = new Views.ConflictWindow { DataContext = vm };
         await win.ShowDialog(Owner);
@@ -400,22 +400,22 @@ public sealed partial class MainViewModel
             if (Owner != null) await Dialogs.ShowMessageAsync(Owner, "Continue", "Resolve all conflicts first (or mark them resolved).");
             return;
         }
-        var unstagedTracked = UnstagedFiles.Count(f => f.Status?.IsUntracked == false);
+        var unstagedTracked = UnstagedFiles.Count(file => file.Status?.IsUntracked == false);
         if (unstagedTracked > 0 && Owner != null)
         {
             var choice = await Dialogs.ChooseAsync(Owner, "Continue",
                 $"{unstagedTracked} file(s) have unstaged changes. Git requires a clean working tree to continue.",
                 "Stage them and continue", "Continue anyway");
             if (choice < 0) return;
-            if (choice == 0 && !await RunAsync("Stage", r => r.StageAsync(UnstagedFiles.Where(f => f.Status?.IsUntracked == false).Select(f => f.Path).ToList()), false)) return;
+            if (choice == 0 && !await RunAsync("Stage", repo => repo.StageAsync(UnstagedFiles.Where(file => file.Status?.IsUntracked == false).Select(file => file.Path).ToList()), false)) return;
         }
         if (Repo.GetOperationState().Operation == RepositoryOperation.Rebasing)
         {
-            await RunRebaseAsync("Continue rebase", r => r.RebaseContinueWithResultAsync());
+            await RunRebaseAsync("Continue rebase", repo => repo.RebaseContinueWithResultAsync());
             return;
         }
         bool finished = false;
-        await RunAsync("Continue", async r => finished = await r.ContinueOperationAsync());
+        await RunAsync("Continue", async repo => finished = await repo.ContinueOperationAsync());
         StatusText = finished ? "Operation completed" : "Stopped again — see the banner";
     }
 
@@ -426,31 +426,31 @@ public sealed partial class MainViewModel
         if (!await Dialogs.ConfirmAsync(Owner, "Skip", "Skip the current commit? Its changes will be dropped from the result.", "Skip commit", true)) return;
         if (Repo?.GetOperationState().Operation == RepositoryOperation.Rebasing)
         {
-            await RunRebaseAsync("Skip commit", r => r.RebaseSkipWithResultAsync());
+            await RunRebaseAsync("Skip commit", repo => repo.RebaseSkipWithResultAsync());
             return;
         }
-        await RunAsync("Skip", r => r.SkipOperationAsync());
+        await RunAsync("Skip", repo => repo.SkipOperationAsync());
     }
 
     [RelayCommand]
     private async Task AbortOperationAsync()
     {
         if (Owner == null || Repo == null) return;
-        var op = Repo.GetOperationState().Describe();
-        if (!await Dialogs.ConfirmAsync(Owner, "Abort", $"{op}.\nAbort and return to the state before it started?", "Abort", true)) return;
-        await RunAsync("Abort", r => r.AbortOperationAsync());
+        var operationDescription = Repo.GetOperationState().Describe();
+        if (!await Dialogs.ConfirmAsync(Owner, "Abort", $"{operationDescription}.\nAbort and return to the state before it started?", "Abort", true)) return;
+        await RunAsync("Abort", repo => repo.AbortOperationAsync());
     }
 
     // ---- remotes -------------------------------------------------------------------------------
 
     [RelayCommand]
-    private Task FetchAsync() => RunAsync("Fetch all", r => r.FetchAsync());
+    private Task FetchAsync() => RunAsync("Fetch all", repo => repo.FetchAsync());
 
     [RelayCommand]
     private async Task PullAsync()
     {
         var rebase = _settings.PullRebase;
-        await RunAsync(rebase ? "Pull (rebase)" : "Pull (merge)", r => r.PullAsync(rebase));
+        await RunAsync(rebase ? "Pull (rebase)" : "Pull (merge)", repo => repo.PullAsync(rebase));
         if (IsOperationInProgress) StatusText = "Pull stopped with conflicts — resolve them and Continue.";
     }
 
@@ -463,7 +463,7 @@ public sealed partial class MainViewModel
             var branch = await Repo.GetCurrentBranchAsync();
             if (branch == null) { await Dialogs.ShowMessageAsync(Owner, "Push", "HEAD is detached. Check out a branch to push."); return; }
             var refs = await Repo.GetRefsAsync();
-            var head = refs.First(r => r.IsHead);
+            var head = refs.First(gitRef => gitRef.IsHead);
             await PushBranchAsync(head);
         }
         catch (Exception ex) { await ShowErrorAsync("Push", ex); }
@@ -487,8 +487,8 @@ public sealed partial class MainViewModel
             var target = new Dialogs.Field
             {
                 Label = "Remote",
-                Choices = remotes.Select(r => r.Name).ToList(),
-                Value = remotes.Any(r => r.Name == "origin") ? "origin" : remotes[0].Name,
+                Choices = remotes.Select(candidate => candidate.Name).ToList(),
+                Value = remotes.Any(candidate => candidate.Name == "origin") ? "origin" : remotes[0].Name,
             };
             var name = new Dialogs.Field { Label = "Remote branch name", Value = branch.Name };
             if (!await Dialogs.FormAsync(Owner, "Push new branch", $"'{branch.Name}' has no upstream yet. It will be pushed and tracked.", new[] { target, name }, "Push")) return;
@@ -537,44 +537,44 @@ public sealed partial class MainViewModel
         var name = new Dialogs.Field { Label = "Name", Value = RemoteBranches.Count == 0 ? "origin" : "" };
         var url = new Dialogs.Field { Label = "URL" };
         if (!await Dialogs.FormAsync(Owner, "Add remote", null, new[] { name, url }, "Add")) return;
-        await RunAsync("Add remote", r => r.AddRemoteAsync(name.Value.Trim(), url.Value.Trim()));
+        await RunAsync("Add remote", repo => repo.AddRemoteAsync(name.Value.Trim(), url.Value.Trim()));
         await FetchAsync();
     }
 
     // ---- branches ------------------------------------------------------------------------------------
 
     [RelayCommand]
-    private async Task CheckoutBranchAsync(BranchItemViewModel? b)
+    private async Task CheckoutBranchAsync(BranchItemViewModel? branch)
     {
-        if (b == null || Repo == null || Owner == null) return;
-        if (b.Ref.IsHead) return;
-        if (b.Ref.IsCheckedOutElsewhere)
+        if (branch == null || Repo == null || Owner == null) return;
+        if (branch.Ref.IsHead) return;
+        if (branch.Ref.IsCheckedOutElsewhere)
         {
             var choice = await Dialogs.ChooseAsync(Owner, "Branch is checked out in another worktree",
-                $"'{b.Name}' is checked out in\n{b.Ref.WorktreePath}\n\nGit does not allow the same branch in two worktrees.",
+                $"'{branch.Name}' is checked out in\n{branch.Ref.WorktreePath}\n\nGit does not allow the same branch in two worktrees.",
                 "Switch to that worktree", "Check out detached here");
-            if (choice == 0) await OpenRepositoryAsync(b.Ref.WorktreePath!);
-            else if (choice == 1) await RunAsync("Checkout (detached)", r => r.CheckoutDetachedAsync(b.Ref.Sha));
+            if (choice == 0) await OpenRepositoryAsync(branch.Ref.WorktreePath!);
+            else if (choice == 1) await RunAsync("Checkout (detached)", repo => repo.CheckoutDetachedAsync(branch.Ref.Sha));
             return;
         }
-        if (b.IsRemote)
+        if (branch.IsRemote)
         {
-            var local = b.Ref.BranchNameOnRemote;
-            var existing = LocalBranches.FirstOrDefault(l => l.Name == local);
+            var local = branch.Ref.BranchNameOnRemote;
+            var existing = LocalBranches.FirstOrDefault(localBranch => localBranch.Name == local);
             if (existing != null)
             {
                 await CheckoutBranchAsync(existing);
                 return;
             }
-            await RunAsync($"Checkout {b.Name} as {local}", r => r.CheckoutRemoteBranchAsync(b.Name, local));
+            await RunAsync($"Checkout {branch.Name} as {local}", repo => repo.CheckoutRemoteBranchAsync(branch.Name, local));
             return;
         }
-        if (b.IsTag)
+        if (branch.IsTag)
         {
-            await RunAsync("Checkout tag (detached)", r => r.CheckoutDetachedAsync(b.Ref.FullName));
+            await RunAsync("Checkout tag (detached)", repo => repo.CheckoutDetachedAsync(branch.Ref.FullName));
             return;
         }
-        await RunAsync($"Checkout {b.Name}", r => r.CheckoutAsync(b.Name));
+        await RunAsync($"Checkout {branch.Name}", repo => repo.CheckoutAsync(branch.Name));
     }
 
     [RelayCommand]
@@ -586,49 +586,49 @@ public sealed partial class MainViewModel
         var checkout = new Dialogs.Field { Label = "Check out the new branch", IsCheckbox = true, Checked = true };
         if (!await Dialogs.FormAsync(Owner, "New branch", null, new[] { name, start, checkout }, "Create",
                 () => name.Value.Trim().Length > 0)) return;
-        await RunAsync("Create branch", r => r.CreateBranchAsync(name.Value.Trim(), start.Value.Trim(), checkout.Checked));
+        await RunAsync("Create branch", repo => repo.CreateBranchAsync(name.Value.Trim(), start.Value.Trim(), checkout.Checked));
     }
 
     [RelayCommand]
-    private Task NewBranchFromAsync(BranchItemViewModel? b) => NewBranchAsync(b?.Name);
+    private Task NewBranchFromAsync(BranchItemViewModel? branch) => NewBranchAsync(branch?.Name);
 
     [RelayCommand]
-    private async Task RenameBranchAsync(BranchItemViewModel? b)
+    private async Task RenameBranchAsync(BranchItemViewModel? branch)
     {
-        if (b == null || Owner == null) return;
-        var name = await Dialogs.PromptAsync(Owner, "Rename branch", $"New name for '{b.Name}':", b.Name);
-        if (string.IsNullOrWhiteSpace(name) || name == b.Name) return;
-        await RunAsync("Rename branch", r => r.RenameBranchAsync(b.Name, name.Trim()));
+        if (branch == null || Owner == null) return;
+        var name = await Dialogs.PromptAsync(Owner, "Rename branch", $"New name for '{branch.Name}':", branch.Name);
+        if (string.IsNullOrWhiteSpace(name) || name == branch.Name) return;
+        await RunAsync("Rename branch", repo => repo.RenameBranchAsync(branch.Name, name.Trim()));
     }
 
     [RelayCommand]
-    private async Task DeleteBranchAsync(BranchItemViewModel? b)
+    private async Task DeleteBranchAsync(BranchItemViewModel? branch)
     {
-        if (b == null || Owner == null || Repo == null) return;
-        if (b.IsRemote)
+        if (branch == null || Owner == null || Repo == null) return;
+        if (branch.IsRemote)
         {
-            if (!await Dialogs.ConfirmAsync(Owner, "Delete remote branch", $"Delete '{b.Ref.BranchNameOnRemote}' on remote '{b.Ref.RemoteName}'?", "Delete", true)) return;
-            await RunAsync("Delete remote branch", r => r.DeleteRemoteBranchAsync(b.Ref.RemoteName!, b.Ref.BranchNameOnRemote));
+            if (!await Dialogs.ConfirmAsync(Owner, "Delete remote branch", $"Delete '{branch.Ref.BranchNameOnRemote}' on remote '{branch.Ref.RemoteName}'?", "Delete", true)) return;
+            await RunAsync("Delete remote branch", repo => repo.DeleteRemoteBranchAsync(branch.Ref.RemoteName!, branch.Ref.BranchNameOnRemote));
             return;
         }
-        if (b.IsTag)
+        if (branch.IsTag)
         {
-            if (!await Dialogs.ConfirmAsync(Owner, "Delete tag", $"Delete tag '{b.Name}' (locally)?", "Delete", true)) return;
-            await RunAsync("Delete tag", r => r.DeleteTagAsync(b.Name));
+            if (!await Dialogs.ConfirmAsync(Owner, "Delete tag", $"Delete tag '{branch.Name}' (locally)?", "Delete", true)) return;
+            await RunAsync("Delete tag", repo => repo.DeleteTagAsync(branch.Name));
             return;
         }
-        if (b.Ref.IsHead) { await Dialogs.ShowMessageAsync(Owner, "Delete branch", "You cannot delete the branch that is checked out."); return; }
-        if (b.Ref.IsCheckedOutElsewhere) { await Dialogs.ShowMessageAsync(Owner, "Delete branch", $"'{b.Name}' is checked out in worktree\n{b.Ref.WorktreePath}\nRemove that worktree first."); return; }
-        if (!await Dialogs.ConfirmAsync(Owner, "Delete branch", $"Delete local branch '{b.Name}'?", "Delete", true)) return;
+        if (branch.Ref.IsHead) { await Dialogs.ShowMessageAsync(Owner, "Delete branch", "You cannot delete the branch that is checked out."); return; }
+        if (branch.Ref.IsCheckedOutElsewhere) { await Dialogs.ShowMessageAsync(Owner, "Delete branch", $"'{branch.Name}' is checked out in worktree\n{branch.Ref.WorktreePath}\nRemove that worktree first."); return; }
+        if (!await Dialogs.ConfirmAsync(Owner, "Delete branch", $"Delete local branch '{branch.Name}'?", "Delete", true)) return;
         try
         {
-            await Repo.DeleteBranchAsync(b.Name, force: false);
+            await Repo.DeleteBranchAsync(branch.Name, force: false);
             await RefreshAllAsync();
         }
         catch (GitException ex) when (ex.Message.Contains("not fully merged"))
         {
-            if (await Dialogs.ConfirmAsync(Owner, "Branch not merged", $"'{b.Name}' has commits that are not merged anywhere. Delete anyway? Those commits will only be reachable via the reflog.", "Force delete", true))
-                await RunAsync("Delete branch", r => r.DeleteBranchAsync(b.Name, force: true));
+            if (await Dialogs.ConfirmAsync(Owner, "Branch not merged", $"'{branch.Name}' has commits that are not merged anywhere. Delete anyway? Those commits will only be reachable via the reflog.", "Force delete", true))
+                await RunAsync("Delete branch", repo => repo.DeleteBranchAsync(branch.Name, force: true));
         }
         catch (Exception ex) { await ShowErrorAsync("Delete branch", ex); }
     }
@@ -636,44 +636,44 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task MergeIntoCurrentAsync(object? target)
     {
-        var rev = RevOf(target);
-        if (rev == null || Owner == null) return;
+        var revision = RevOf(target);
+        if (revision == null || Owner == null) return;
         var mode = new Dialogs.Field { Label = "Mode", Choices = new[] { "Fast-forward if possible", "Always create merge commit (--no-ff)", "Fast-forward only", "Squash (stage changes only)" }, Value = "Fast-forward if possible" };
         if (!await Dialogs.FormAsync(Owner, "Merge", $"Merge '{LabelOf(target)}' into the current branch ({HeadText}).", new[] { mode }, "Merge")) return;
-        var m = mode.Value switch
+        var mergeMode = mode.Value switch
         {
-            var s when s.StartsWith("Always") => Repository.MergeMode.NoFastForward,
-            var s when s.StartsWith("Fast-forward only") => Repository.MergeMode.FastForwardOnly,
-            var s when s.StartsWith("Squash") => Repository.MergeMode.Squash,
+            var choice when choice.StartsWith("Always") => Repository.MergeMode.NoFastForward,
+            var choice when choice.StartsWith("Fast-forward only") => Repository.MergeMode.FastForwardOnly,
+            var choice when choice.StartsWith("Squash") => Repository.MergeMode.Squash,
             _ => Repository.MergeMode.Default,
         };
         bool ok = true;
-        await RunAsync("Merge", async r => ok = await r.MergeAsync(rev, m));
+        await RunAsync("Merge", async repo => ok = await repo.MergeAsync(revision, mergeMode));
         if (!ok) StatusText = "Merge stopped with conflicts — resolve them and Continue.";
     }
 
     [RelayCommand]
-    private async Task PushBranchItemAsync(BranchItemViewModel? b)
+    private async Task PushBranchItemAsync(BranchItemViewModel? branch)
     {
-        if (b?.IsLocal == true) await PushBranchAsync(b.Ref);
-        else if (b?.IsTag == true && Repo != null && Owner != null)
+        if (branch?.IsLocal == true) await PushBranchAsync(branch.Ref);
+        else if (branch?.IsTag == true && Repo != null && Owner != null)
         {
             var remotes = await Repo.GetRemotesAsync();
-            var remote = remotes.FirstOrDefault(r => r.Name == "origin") ?? remotes.FirstOrDefault();
+            var remote = remotes.FirstOrDefault(candidate => candidate.Name == "origin") ?? remotes.FirstOrDefault();
             if (remote == null) return;
-            await RunAsync("Push tag", r => r.PushTagAsync(remote.Name, b.Name));
+            await RunAsync("Push tag", repo => repo.PushTagAsync(remote.Name, branch.Name));
         }
     }
 
     [RelayCommand]
-    private async Task SetUpstreamAsync(BranchItemViewModel? b)
+    private async Task SetUpstreamAsync(BranchItemViewModel? branch)
     {
-        if (b == null || Owner == null) return;
-        var choices = RemoteBranches.Select(r => r.Name).ToList();
+        if (branch == null || Owner == null) return;
+        var choices = RemoteBranches.Select(remoteBranch => remoteBranch.Name).ToList();
         if (choices.Count == 0) { await Dialogs.ShowMessageAsync(Owner, "Set upstream", "No remote branches. Fetch first."); return; }
-        var f = new Dialogs.Field { Label = "Upstream", Choices = choices, Value = b.Ref.Upstream ?? choices.FirstOrDefault(c => c.EndsWith("/" + b.Name)) ?? choices[0] };
-        if (!await Dialogs.FormAsync(Owner, "Set upstream", $"Tracking branch for '{b.Name}'", new[] { f }, "Set")) return;
-        await RunAsync("Set upstream", r => r.SetUpstreamAsync(b.Name, f.Value));
+        var field = new Dialogs.Field { Label = "Upstream", Choices = choices, Value = branch.Ref.Upstream ?? choices.FirstOrDefault(choice => choice.EndsWith("/" + branch.Name)) ?? choices[0] };
+        if (!await Dialogs.FormAsync(Owner, "Set upstream", $"Tracking branch for '{branch.Name}'", new[] { field }, "Set")) return;
+        await RunAsync("Set upstream", repo => repo.SetUpstreamAsync(branch.Name, field.Value));
     }
 
     // ---- stash ----------------------------------------------------------------------------------
@@ -682,114 +682,114 @@ public sealed partial class MainViewModel
     private async Task StashAsync()
     {
         if (Owner == null) return;
-        var msg = new Dialogs.Field { Label = "Message (optional)" };
+        var messageField = new Dialogs.Field { Label = "Message (optional)" };
         var untracked = new Dialogs.Field { Label = "Include untracked files", IsCheckbox = true, Checked = true };
         var keep = new Dialogs.Field { Label = "Keep staged changes in the index (--keep-index)", IsCheckbox = true };
-        if (!await Dialogs.FormAsync(Owner, "Stash changes", null, new[] { msg, untracked, keep }, "Stash")) return;
-        await RunAsync("Stash", r => r.StashPushAsync(msg.Value, untracked.Checked, keep.Checked));
+        if (!await Dialogs.FormAsync(Owner, "Stash changes", null, new[] { messageField, untracked, keep }, "Stash")) return;
+        await RunAsync("Stash", repo => repo.StashPushAsync(messageField.Value, untracked.Checked, keep.Checked));
     }
 
     [RelayCommand]
-    private async Task StashApplyAsync(StashItemViewModel? s)
+    private async Task StashApplyAsync(StashItemViewModel? stash)
     {
-        if (s == null) return;
+        if (stash == null) return;
         bool ok = true;
-        await RunAsync("Apply stash", async r => ok = await r.StashApplyAsync(s.Stash.Name, pop: false));
+        await RunAsync("Apply stash", async repo => ok = await repo.StashApplyAsync(stash.Stash.Name, pop: false));
         if (!ok) StatusText = "Stash applied with conflicts.";
     }
 
     [RelayCommand]
-    private async Task StashPopAsync(StashItemViewModel? s)
+    private async Task StashPopAsync(StashItemViewModel? stash)
     {
-        if (s == null) return;
+        if (stash == null) return;
         bool ok = true;
-        await RunAsync("Pop stash", async r => ok = await r.StashApplyAsync(s.Stash.Name, pop: true));
+        await RunAsync("Pop stash", async repo => ok = await repo.StashApplyAsync(stash.Stash.Name, pop: true));
         if (!ok) StatusText = "Stash applied with conflicts and was kept.";
     }
 
     [RelayCommand]
-    private async Task StashDropAsync(StashItemViewModel? s)
+    private async Task StashDropAsync(StashItemViewModel? stash)
     {
-        if (s == null || Owner == null) return;
-        if (!await Dialogs.ConfirmAsync(Owner, "Drop stash", $"Delete {s.Display}?", "Drop", true)) return;
-        await RunAsync("Drop stash", r => r.StashDropAsync(s.Stash.Name));
+        if (stash == null || Owner == null) return;
+        if (!await Dialogs.ConfirmAsync(Owner, "Drop stash", $"Delete {stash.Display}?", "Drop", true)) return;
+        await RunAsync("Drop stash", repo => repo.StashDropAsync(stash.Stash.Name));
     }
 
     [RelayCommand]
-    private async Task StashBranchAsync(StashItemViewModel? s)
+    private async Task StashBranchAsync(StashItemViewModel? stash)
     {
-        if (s == null || Owner == null) return;
+        if (stash == null || Owner == null) return;
         var name = await Dialogs.PromptAsync(Owner, "Branch from stash", "New branch name:");
         if (string.IsNullOrWhiteSpace(name)) return;
-        await RunAsync("Branch from stash", r => r.StashBranchAsync(name.Trim(), s.Stash.Name));
+        await RunAsync("Branch from stash", repo => repo.StashBranchAsync(name.Trim(), stash.Stash.Name));
     }
 
     // ---- commit context actions --------------------------------------------------------------------
 
     private static string? RevOf(object? target) => target switch
     {
-        CommitRowViewModel c => c.Commit.Sha,
-        BranchItemViewModel b => b.IsTag ? b.Ref.FullName : b.Name,
-        string s => s,
+        CommitRowViewModel row => row.Commit.Sha,
+        BranchItemViewModel branch => branch.IsTag ? branch.Ref.FullName : branch.Name,
+        string revision => revision,
         _ => null,
     };
 
     private static string LabelOf(object? target) => target switch
     {
-        CommitRowViewModel c => $"{c.ShortSha} {c.Subject}",
-        BranchItemViewModel b => b.Name,
+        CommitRowViewModel row => $"{row.ShortSha} {row.Subject}",
+        BranchItemViewModel branch => branch.Name,
         _ => target?.ToString() ?? "",
     };
 
     [RelayCommand]
-    private Task CheckoutCommitAsync(CommitRowViewModel? c)
-        => c == null ? Task.CompletedTask : RunAsync("Checkout (detached)", r => r.CheckoutDetachedAsync(c.Commit.Sha));
+    private Task CheckoutCommitAsync(CommitRowViewModel? row)
+        => row == null ? Task.CompletedTask : RunAsync("Checkout (detached)", repo => repo.CheckoutDetachedAsync(row.Commit.Sha));
 
     [RelayCommand]
-    private Task BranchHereAsync(CommitRowViewModel? c) => NewBranchAsync(c?.Commit.Sha);
+    private Task BranchHereAsync(CommitRowViewModel? row) => NewBranchAsync(row?.Commit.Sha);
 
     [RelayCommand]
-    private async Task TagHereAsync(CommitRowViewModel? c)
+    private async Task TagHereAsync(CommitRowViewModel? row)
     {
-        if (c == null || Owner == null) return;
+        if (row == null || Owner == null) return;
         var name = new Dialogs.Field { Label = "Tag name" };
-        var msg = new Dialogs.Field { Label = "Message (makes an annotated tag; empty = lightweight)", Multiline = true };
-        if (!await Dialogs.FormAsync(Owner, "Create tag", $"At {c.ShortSha} {c.Subject}", new[] { name, msg }, "Create",
+        var messageField = new Dialogs.Field { Label = "Message (makes an annotated tag; empty = lightweight)", Multiline = true };
+        if (!await Dialogs.FormAsync(Owner, "Create tag", $"At {row.ShortSha} {row.Subject}", new[] { name, messageField }, "Create",
                 () => name.Value.Trim().Length > 0)) return;
-        await RunAsync("Create tag", r => r.CreateTagAsync(name.Value.Trim(), c.Commit.Sha, msg.Value));
+        await RunAsync("Create tag", repo => repo.CreateTagAsync(name.Value.Trim(), row.Commit.Sha, messageField.Value));
     }
 
     [RelayCommand]
-    private async Task CherryPickAsync(CommitRowViewModel? c)
+    private async Task CherryPickAsync(CommitRowViewModel? row)
     {
         var shas = SelectedCommits.Count > 1
-            ? SelectedCommits.OrderByDescending(x => Commits.IndexOf(x)).Select(x => x.Commit.Sha).ToList() // oldest first
-            : c != null ? new List<string> { c.Commit.Sha } : new List<string>();
+            ? SelectedCommits.OrderByDescending(selectedRow => Commits.IndexOf(selectedRow)).Select(selectedRow => selectedRow.Commit.Sha).ToList() // oldest first
+            : row != null ? new List<string> { row.Commit.Sha } : new List<string>();
         if (shas.Count == 0) return;
         bool ok = true;
-        await RunAsync($"Cherry-pick {shas.Count} commit(s)", async r => ok = await r.CherryPickAsync(shas));
+        await RunAsync($"Cherry-pick {shas.Count} commit(s)", async repo => ok = await repo.CherryPickAsync(shas));
         if (!ok) StatusText = "Cherry-pick stopped with conflicts.";
     }
 
     [RelayCommand]
-    private async Task RevertCommitAsync(CommitRowViewModel? c)
+    private async Task RevertCommitAsync(CommitRowViewModel? row)
     {
-        if (c == null) return;
+        if (row == null) return;
         bool ok = true;
-        await RunAsync("Revert", async r => ok = await r.RevertAsync(c.Commit.Sha, c.Commit.IsMerge ? 1 : null));
+        await RunAsync("Revert", async repo => ok = await repo.RevertAsync(row.Commit.Sha, row.Commit.IsMerge ? 1 : null));
         if (!ok) StatusText = "Revert stopped with conflicts.";
     }
 
     [RelayCommand]
-    private Task ResetSoftAsync(CommitRowViewModel? c) => ResetToAsync(c, ResetMode.Soft);
+    private Task ResetSoftAsync(CommitRowViewModel? row) => ResetToAsync(row, ResetMode.Soft);
     [RelayCommand]
-    private Task ResetMixedAsync(CommitRowViewModel? c) => ResetToAsync(c, ResetMode.Mixed);
+    private Task ResetMixedAsync(CommitRowViewModel? row) => ResetToAsync(row, ResetMode.Mixed);
     [RelayCommand]
-    private Task ResetHardAsync(CommitRowViewModel? c) => ResetToAsync(c, ResetMode.Hard);
+    private Task ResetHardAsync(CommitRowViewModel? row) => ResetToAsync(row, ResetMode.Hard);
 
-    private async Task ResetToAsync(CommitRowViewModel? c, ResetMode mode)
+    private async Task ResetToAsync(CommitRowViewModel? row, ResetMode mode)
     {
-        if (c == null || Owner == null) return;
+        if (row == null || Owner == null) return;
         var what = mode switch
         {
             ResetMode.Soft => "Keep all changes staged.",
@@ -797,23 +797,23 @@ public sealed partial class MainViewModel
             _ => "DISCARD all uncommitted changes and commits after this one.",
         };
         if (!await Dialogs.ConfirmAsync(Owner, $"Reset ({mode.ToString().ToLowerInvariant()})",
-                $"Move the current branch to {c.ShortSha} \"{c.Subject}\".\n{what}", "Reset", mode == ResetMode.Hard)) return;
-        await RunAsync("Reset", r => r.ResetAsync(c.Commit.Sha, mode));
+                $"Move the current branch to {row.ShortSha} \"{row.Subject}\".\n{what}", "Reset", mode == ResetMode.Hard)) return;
+        await RunAsync("Reset", repo => repo.ResetAsync(row.Commit.Sha, mode));
     }
 
     [RelayCommand]
-    private async Task CopyShaAsync(CommitRowViewModel? c)
+    private async Task CopyShaAsync(CommitRowViewModel? row)
     {
-        if (c == null || Owner?.Clipboard == null) return;
-        await Owner.Clipboard.SetTextAsync(c.Commit.Sha);
-        StatusText = "Copied " + c.Commit.Sha;
+        if (row == null || Owner?.Clipboard == null) return;
+        await Owner.Clipboard.SetTextAsync(row.Commit.Sha);
+        StatusText = "Copied " + row.Commit.Sha;
     }
 
     [RelayCommand]
-    private async Task CopyMessageAsync(CommitRowViewModel? c)
+    private async Task CopyMessageAsync(CommitRowViewModel? row)
     {
-        if (c == null || Owner?.Clipboard == null || Repo == null) return;
-        await Owner.Clipboard.SetTextAsync(await Repo.GetCommitMessageAsync(c.Commit.Sha));
+        if (row == null || Owner?.Clipboard == null || Repo == null) return;
+        await Owner.Clipboard.SetTextAsync(await Repo.GetCommitMessageAsync(row.Commit.Sha));
     }
 
     // ---- raw git console ---------------------------------------------------------------------------
@@ -829,9 +829,9 @@ public sealed partial class MainViewModel
         IsBusy = true;
         try
         {
-            var r = await Repo.RunRawAsync(args);
-            foreach (var l in (r.StdOut + r.StdErr).Replace("\r", "").Split('\n').Take(400))
-                if (l.Length > 0) OutputLines.Add("    " + l);
+            var result = await Repo.RunRawAsync(args);
+            foreach (var outputLine in (result.StdOut + result.StdErr).Replace("\r", "").Split('\n').Take(400))
+                if (outputLine.Length > 0) OutputLines.Add("    " + outputLine);
         }
         catch (Exception ex) { OutputLines.Add("    " + ex.Message); }
         finally
@@ -841,26 +841,26 @@ public sealed partial class MainViewModel
         }
     }
 
-    internal static List<string> SplitArgs(string s)
+    internal static List<string> SplitArgs(string commandLine)
     {
         var list = new List<string>();
-        var cur = new System.Text.StringBuilder();
+        var currentArgument = new System.Text.StringBuilder();
         char? quote = null;
-        bool any = false;
-        foreach (var ch in s)
+        bool hasQuotedArgument = false;
+        foreach (var character in commandLine)
         {
             if (quote != null)
             {
-                if (ch == quote) quote = null; else cur.Append(ch);
+                if (character == quote) quote = null; else currentArgument.Append(character);
             }
-            else if (ch is '"' or '\'') { quote = ch; any = true; }
-            else if (char.IsWhiteSpace(ch))
+            else if (character is '"' or '\'') { quote = character; hasQuotedArgument = true; }
+            else if (char.IsWhiteSpace(character))
             {
-                if (cur.Length > 0 || any) { list.Add(cur.ToString()); cur.Clear(); any = false; }
+                if (currentArgument.Length > 0 || hasQuotedArgument) { list.Add(currentArgument.ToString()); currentArgument.Clear(); hasQuotedArgument = false; }
             }
-            else cur.Append(ch);
+            else currentArgument.Append(character);
         }
-        if (cur.Length > 0 || any) list.Add(cur.ToString());
+        if (currentArgument.Length > 0 || hasQuotedArgument) list.Add(currentArgument.ToString());
         return list;
     }
 
@@ -874,11 +874,11 @@ public sealed partial class MainViewModel
     private async Task AboutAsync()
     {
         if (Owner == null) return;
-        var v = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
+        var version = typeof(MainViewModel).Assembly.GetName().Version?.ToString(3);
         string gitVersion;
         try { gitVersion = (await _runner.GetVersionAsync()).ToString(); } catch { gitVersion = "not found"; }
         await Dialogs.ShowMessageAsync(Owner, "About GitSplice",
-            $"GitSplice {v}\nGit client focused on interactive rebase and worktrees.\n\n" +
+            $"GitSplice {version}\nGit client focused on interactive rebase and worktrees.\n\n" +
             $"git: {_runner.GitExecutable} ({gitVersion})\n.NET: {Environment.Version}\nOS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\n\n" +
             $"Error log: {ErrorLog.FilePath}\nSource: https://github.com/Speedyjet/GitSplice");
     }

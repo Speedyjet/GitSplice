@@ -40,51 +40,51 @@ public sealed partial class Repository
         if (options.Path != null) { args.Add("--follow"); args.Add("--"); args.Add(options.Path); }
         else args.Add("--");
 
-        var r = await Runner.RunAsync(WorkTree, args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        if (!r.Success)
+        var result = await Runner.RunAsync(WorkTree, args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        if (!result.Success)
         {
             // Empty repository: no commits yet.
-            if (r.StdErr.Contains("does not have any commits") || r.StdErr.Contains("bad default revision") ||
-                r.StdErr.Contains("unknown revision"))
+            if (result.StdErr.Contains("does not have any commits") || result.StdErr.Contains("bad default revision") ||
+                result.StdErr.Contains("unknown revision"))
                 return new List<CommitInfo>();
-            throw new GitException(r);
+            throw new GitException(result);
         }
-        return LogParser.Parse(r.StdOut);
+        return LogParser.Parse(result.StdOut);
     }
 
     public async Task<CommitDetails> GetCommitDetailsAsync(string sha)
     {
-        const string fmt = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B";
-        var r = await QueryAsync("show", "-s", "--format=" + fmt, sha).ConfigureAwait(false);
-        var f = r.StdOut.Split('\x1f');
-        if (f.Length < 9) throw new InvalidOperationException("Unexpected git show output");
-        var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        const string format = "%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B";
+        var result = await QueryAsync("show", "-s", "--format=" + format, sha).ConfigureAwait(false);
+        var fields = result.StdOut.Split('\x1f');
+        if (fields.Length < 9) throw new InvalidOperationException("Unexpected git show output");
+        var parents = fields[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var files = await GetCommitFilesAsync(sha, parents).ConfigureAwait(false);
         return new CommitDetails
         {
-            Sha = f[0],
+            Sha = fields[0],
             Parents = parents,
-            AuthorName = f[2], AuthorEmail = f[3], AuthorDate = LogParser.FromUnix(f[4]),
-            CommitterName = f[5], CommitterEmail = f[6], CommitDate = LogParser.FromUnix(f[7]),
-            Message = f[8].TrimEnd('\n'),
+            AuthorName = fields[2], AuthorEmail = fields[3], AuthorDate = LogParser.FromUnix(fields[4]),
+            CommitterName = fields[5], CommitterEmail = fields[6], CommitDate = LogParser.FromUnix(fields[7]),
+            Message = fields[8].TrimEnd('\n'),
             Files = files,
         };
     }
 
-    public async Task<string> GetCommitMessageAsync(string rev)
+    public async Task<string> GetCommitMessageAsync(string revision)
     {
-        var r = await QueryAsync("log", "-1", "--format=%B", rev).ConfigureAwait(false);
-        return r.StdOut.TrimEnd('\n', '\r');
+        var result = await QueryAsync("log", "-1", "--format=%B", revision).ConfigureAwait(false);
+        return result.StdOut.TrimEnd('\n', '\r');
     }
 
     private async Task<List<ChangedFile>> GetCommitFilesAsync(string sha, IReadOnlyList<string> parents)
     {
-        GitResult r;
+        GitResult result;
         if (parents.Count == 0)
-            r = await QueryAsync("diff-tree", "--no-commit-id", "-r", "-z", "-M", "--name-status", "--root", sha).ConfigureAwait(false);
+            result = await QueryAsync("diff-tree", "--no-commit-id", "-r", "-z", "-M", "--name-status", "--root", sha).ConfigureAwait(false);
         else
-            r = await QueryAsync("diff", "--name-status", "-z", "-M", parents[0], sha).ConfigureAwait(false);
-        return NameStatusParser.Parse(r.StdOut);
+            result = await QueryAsync("diff", "--name-status", "-z", "-M", parents[0], sha).ConfigureAwait(false);
+        return NameStatusParser.Parse(result.StdOut);
     }
 
     /// <summary>Diff of a single file in a commit (against its first parent).</summary>
@@ -98,8 +98,8 @@ public sealed partial class Repository
         else
             args.AddRange(new[] { "diff", "--no-ext-diff", "-M", $"-U{context}", parents[0], sha, "--" });
         args.AddRange(paths);
-        var r = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        return DiffParser.Parse(r.StdOut).FirstOrDefault();
+        var result = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        return DiffParser.Parse(result.StdOut).FirstOrDefault();
     }
 
     /// <summary>Full-text diff between two revisions (for "compare" views).</summary>
@@ -107,36 +107,36 @@ public sealed partial class Repository
     {
         var args = new List<string> { "diff", "--no-ext-diff", "-M", from, to, "--" };
         if (path != null) args.Add(path);
-        var r = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
-        return DiffParser.Parse(r.StdOut);
+        var result = await RunAsync(args, new GitCallOptions { Quiet = true }).ConfigureAwait(false);
+        return DiffParser.Parse(result.StdOut);
     }
 
-    public async Task<string> GetFileContentAsync(string rev, string path)
+    public async Task<string> GetFileContentAsync(string revision, string path)
     {
-        var r = await QueryAsync("show", $"{rev}:{path}").ConfigureAwait(false);
-        return r.StdOut;
+        var result = await QueryAsync("show", $"{revision}:{path}").ConfigureAwait(false);
+        return result.StdOut;
     }
 
     // ---- refs -------------------------------------------------------------------------
 
     public async Task<List<GitRef>> GetRefsAsync()
     {
-        var r = await TryQueryAsync("for-each-ref", "--format=" + RefParser.Format,
+        var result = await TryQueryAsync("for-each-ref", "--format=" + RefParser.Format,
             "refs/heads", "refs/remotes", "refs/tags", "refs/stash").ConfigureAwait(false);
-        if (!r.Success)
+        if (!result.Success)
         {
             // %(worktreepath) needs git 2.23+; fall back without it.
-            var fmt = RefParser.Format.Replace("%(worktreepath)", "");
-            r = await QueryAsync("for-each-ref", "--format=" + fmt, "refs/heads", "refs/remotes", "refs/tags", "refs/stash").ConfigureAwait(false);
+            var format = RefParser.Format.Replace("%(worktreepath)", "");
+            result = await QueryAsync("for-each-ref", "--format=" + format, "refs/heads", "refs/remotes", "refs/tags", "refs/stash").ConfigureAwait(false);
         }
-        return RefParser.Parse(r.StdOut, WorkTree);
+        return RefParser.Parse(result.StdOut, WorkTree);
     }
 
     public async Task<List<RemoteInfo>> GetRemotesAsync()
     {
-        var r = await QueryAsync("remote", "-v").ConfigureAwait(false);
+        var result = await QueryAsync("remote", "-v").ConfigureAwait(false);
         var map = new Dictionary<string, (string fetch, string push)>();
-        foreach (var line in r.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in result.StdOut.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = line.Split('\t', 2);
             if (parts.Length < 2) continue;
@@ -144,25 +144,25 @@ public sealed partial class Repository
             var rest = parts[1];
             var isPush = rest.EndsWith("(push)");
             var url = rest.Replace("(push)", "").Replace("(fetch)", "").Trim();
-            map.TryGetValue(name, out var cur);
-            map[name] = isPush ? (cur.fetch ?? url, url) : (url, cur.push ?? url);
+            map.TryGetValue(name, out var existing);
+            map[name] = isPush ? (existing.fetch ?? url, url) : (url, existing.push ?? url);
         }
-        return map.Select(kv => new RemoteInfo(kv.Key, kv.Value.fetch, kv.Value.push)).ToList();
+        return map.Select(entry => new RemoteInfo(entry.Key, entry.Value.fetch, entry.Value.push)).ToList();
     }
 
     public async Task<List<StashEntry>> GetStashesAsync()
     {
-        var r = await TryQueryAsync("stash", "list", "--format=%gd%x1f%H%x1f%gs%x1f%ct%x1e").ConfigureAwait(false);
+        var result = await TryQueryAsync("stash", "list", "--format=%gd%x1f%H%x1f%gs%x1f%ct%x1e").ConfigureAwait(false);
         var list = new List<StashEntry>();
-        if (!r.Success) return list;
-        foreach (var raw in r.StdOut.Split('\x1e'))
+        if (!result.Success) return list;
+        foreach (var raw in result.StdOut.Split('\x1e'))
         {
-            var rec = raw.Trim('\n', '\r');
-            if (rec.Length == 0) continue;
-            var f = rec.Split('\x1f');
-            if (f.Length < 4) continue;
-            var stashIndex = (int)(TextParsing.NumberInSelector(f[0]) ?? 0);
-            list.Add(new StashEntry(stashIndex, f[0], f[1], f[2], LogParser.FromUnix(f[3])));
+            var record = raw.Trim('\n', '\r');
+            if (record.Length == 0) continue;
+            var fields = record.Split('\x1f');
+            if (fields.Length < 4) continue;
+            var stashIndex = (int)(TextParsing.NumberInSelector(fields[0]) ?? 0);
+            list.Add(new StashEntry(stashIndex, fields[0], fields[1], fields[2], LogParser.FromUnix(fields[3])));
         }
         return list;
     }
