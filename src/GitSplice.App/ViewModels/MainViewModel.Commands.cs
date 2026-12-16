@@ -293,8 +293,18 @@ public sealed partial class MainViewModel
     // ---- conflicts ---------------------------------------------------------------------------
 
     [RelayCommand]
-    private Task TakeOursAsync(FileItemViewModel? f)
-        => f?.Status == null ? Task.CompletedTask : RunAsync("Resolve (ours)", r => r.ResolveWithSideAsync(f.Status, ours: true));
+    private async Task TakeOursAsync(FileItemViewModel? f)
+    {
+        if (f?.Status == null || Repo == null || Owner == null) return;
+        if (Repo.OursDiscardsYourCommit)
+        {
+            var (ours, theirs) = await Repo.GetConflictSideLabelsAsync();
+            if (!await Dialogs.ConfirmAsync(Owner, "Keep the other branch's version?",
+                    $"\"Ours\" here means {ours}.\nThe change from {theirs} in {f.Path} will be thrown away; if it was the commit's only change, the commit disappears.",
+                    "Keep it anyway", destructive: true)) return;
+        }
+        await RunAsync("Resolve (ours)", r => r.ResolveWithSideAsync(f.Status, ours: true));
+    }
 
     [RelayCommand]
     private Task TakeTheirsAsync(FileItemViewModel? f)
@@ -339,6 +349,11 @@ public sealed partial class MainViewModel
             if (choice < 0) return;
             if (choice == 0 && !await RunAsync("Stage", r => r.StageAsync(UnstagedFiles.Where(f => f.Status?.IsUntracked == false).Select(f => f.Path).ToList()), false)) return;
         }
+        if (Repo.GetOperationState().Operation == RepositoryOperation.Rebasing)
+        {
+            await RunRebaseAsync("Continue rebase", r => r.RebaseContinueWithResultAsync());
+            return;
+        }
         bool finished = false;
         await RunAsync("Continue", async r => finished = await r.ContinueOperationAsync());
         StatusText = finished ? "Operation completed" : "Stopped again — see the banner";
@@ -349,6 +364,11 @@ public sealed partial class MainViewModel
     {
         if (Owner == null) return;
         if (!await Dialogs.ConfirmAsync(Owner, "Skip", "Skip the current commit? Its changes will be dropped from the result.", "Skip commit", true)) return;
+        if (Repo?.GetOperationState().Operation == RepositoryOperation.Rebasing)
+        {
+            await RunRebaseAsync("Skip commit", r => r.RebaseSkipWithResultAsync());
+            return;
+        }
         await RunAsync("Skip", r => r.SkipOperationAsync());
     }
 

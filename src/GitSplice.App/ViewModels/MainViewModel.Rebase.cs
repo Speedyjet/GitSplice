@@ -20,6 +20,19 @@ public sealed partial class MainViewModel
         {
             case RebaseOutcome.Completed:
                 StatusText = "Rebase completed";
+                if (r.UnexpectedlyDropped.Count > 0 && Owner != null && Repo != null)
+                {
+                    var list = string.Join("\n", r.UnexpectedlyDropped.Select(d => $"  • {d.ShortSha}  {d.Subject}"));
+                    StatusText = $"Rebase completed — {r.UnexpectedlyDropped.Count} commit(s) were dropped";
+                    var choice = await Dialogs.ChooseAsync(Owner, "Commits were dropped",
+                        $"The rebase finished, but these commits are no longer on your branch:\n\n{list}\n\n" +
+                        "Usually this means a conflict was resolved by keeping only the other branch's version, " +
+                        "so the commit had no changes left and git dropped it.\n\n" +
+                        "You can undo the whole rebase and try again, or keep the result (the commits stay reachable in the Reflog).",
+                        "Undo the rebase", "Keep the result");
+                    if (choice == 0 && r.OriginalHead != null)
+                        await RunAsync("Undo rebase", repo => repo.ResetAsync(r.OriginalHead, ResetMode.Keep));
+                }
                 break;
             case RebaseOutcome.StoppedConflicts:
                 StatusText = "Rebase stopped on conflicts";

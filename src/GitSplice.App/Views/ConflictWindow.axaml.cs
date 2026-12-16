@@ -12,7 +12,11 @@ public partial class ConflictWindow : Window
         AvaloniaXamlLoader.Load(this);
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is ConflictViewModel vm) vm.CloseRequested += () => Close();
+            if (DataContext is ConflictViewModel vm)
+            {
+                vm.Window = this;
+                vm.CloseRequested += () => Close();
+            }
         };
     }
 

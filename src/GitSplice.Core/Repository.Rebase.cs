@@ -61,6 +61,19 @@ public enum RebaseOutcome { Completed, StoppedConflicts, StoppedForEdit, Stopped
 public sealed record RebaseResult(RebaseOutcome Outcome, string Output)
 {
     public bool IsComplete => Outcome == RebaseOutcome.Completed;
+    /// <summary>
+    /// Commits of the original branch that did not make it into the result although nobody asked to
+    /// drop them — typically because a conflict was resolved by keeping only the base version, which
+    /// leaves the commit empty, and git silently drops empty commits.
+    /// </summary>
+    public IReadOnlyList<DroppedCommit> UnexpectedlyDropped { get; init; } = Array.Empty<DroppedCommit>();
+    /// <summary>The branch tip before the rebase started (to undo it).</summary>
+    public string? OriginalHead { get; init; }
+}
+
+public sealed record DroppedCommit(string Sha, string Subject)
+{
+    public string ShortSha => Sha.Length > 8 ? Sha[..8] : Sha;
 }
 
 public sealed partial class Repository
@@ -248,6 +261,9 @@ public sealed partial class Repository
         var updatable = await GetUpdatableBranchesAsync(options).ConfigureAwait(false);
         var todo = BuildTodo(plan.Items, updatable, Path.Combine(RebaseScratchDir, "messages"));
         Directory.CreateDirectory(RebaseScratchDir);
+        // Commits whose disappearance or new subject is expected (drop, squash, fixup, reword, edit, new message).
+        File.WriteAllLines(Path.Combine(RebaseScratchDir, "expected-changes"),
+            plan.Items.Where(i => i.IsCommit && (i.Action != RebaseAction.Pick || i.NewMessage != null)).Select(i => i.Sha));
         var todoFile = Path.Combine(RebaseScratchDir, "todo");
         File.WriteAllText(todoFile, todo, new UTF8Encoding(false));
 
@@ -287,8 +303,21 @@ public sealed partial class Repository
     public async Task<bool> RebaseContinueAsync()
         => (await RunRebaseCommandAsync(new[] { "rebase", "--continue" }, null).ConfigureAwait(false)).IsComplete;
 
-    public async Task<bool> RebaseSkipAsync()
-        => (await RunRebaseCommandAsync(new[] { "rebase", "--skip" }, null).ConfigureAwait(false)).IsComplete;
+    public async Task<bool> RebaseSkipAsync() => (await RebaseSkipWithResultAsync().ConfigureAwait(false)).IsComplete;
+
+    public async Task<RebaseResult> RebaseSkipWithResultAsync()
+    {
+        // The skipped commit is left out on purpose: do not report it as dropped later.
+        var st = GetOperationState();
+        var current = st.StoppedSha ?? st.DoneLines.LastOrDefault()?.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
+        if (current != null)
+        {
+            var full = await ResolveAsync(current).ConfigureAwait(false) ?? current;
+            Directory.CreateDirectory(RebaseScratchDir);
+            File.AppendAllLines(Path.Combine(RebaseScratchDir, "expected-changes"), new[] { full });
+        }
+        return await RunRebaseCommandAsync(new[] { "rebase", "--skip" }, null).ConfigureAwait(false);
+    }
 
     public async Task<RebaseResult> RebaseContinueWithResultAsync()
         => await RunRebaseCommandAsync(new[] { "rebase", "--continue" }, null).ConfigureAwait(false);
@@ -307,14 +336,75 @@ public sealed partial class Repository
         if (state.Operation != RepositoryOperation.Rebasing)
         {
             if (!r.Success) throw new GitException(r);
+            var (dropped, orig) = await FindUnexpectedlyDroppedAsync().ConfigureAwait(false);
             CleanRebaseScratch();
-            return new RebaseResult(RebaseOutcome.Completed, output);
+            return new RebaseResult(RebaseOutcome.Completed, output) { UnexpectedlyDropped = dropped, OriginalHead = orig };
         }
 
         var status = await GetStatusAsync().ConfigureAwait(false);
         if (status.Conflicts.Any()) return new RebaseResult(RebaseOutcome.StoppedConflicts, output);
         if (state.StoppedForEdit) return new RebaseResult(RebaseOutcome.StoppedForEdit, output);
         return new RebaseResult(RebaseOutcome.StoppedOther, output);
+    }
+
+    /// <summary>
+    /// Compares the commits of the original branch with what the just-finished rebase applied
+    /// (from the HEAD reflog of this worktree) and reports commits that vanished unexpectedly.
+    /// </summary>
+    internal async Task<(List<DroppedCommit> Dropped, string? OriginalHead)> FindUnexpectedlyDroppedAsync()
+    {
+        var result = new List<DroppedCommit>();
+        try
+        {
+            var logFile = Path.Combine(GitDir, "logs", "HEAD");
+            if (!File.Exists(logFile)) return (result, null);
+            var lines = File.ReadAllLines(logFile);
+
+            // Walk back to the last "(start)" of a rebase.
+            int start = -1;
+            for (int i = lines.Length - 1; i >= 0 && i >= lines.Length - 2000; i--)
+            {
+                var msg = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (msg.Contains("(start)") && msg.Contains("rebase")) { start = i; break; }
+            }
+            if (start < 0) return (result, null);
+
+            var head = lines[start].Split('\t', 2)[0].Split(' ');
+            if (head.Length < 2) return (result, null);
+            var origTip = head[0];
+            var onto = head[1];
+
+            var applied = new HashSet<string>();
+            bool finished = false;
+            for (int i = start + 1; i < lines.Length; i++)
+            {
+                var msg = lines[i].Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (!msg.Contains("rebase")) continue;
+                if (msg.Contains("(finish)")) { finished = true; break; }
+                var colon = msg.IndexOf("): ", StringComparison.Ordinal);
+                if (colon > 0) applied.Add(msg[(colon + 3)..].Trim());
+            }
+            if (!finished) return (result, origTip);
+
+            var expectedFile = Path.Combine(RebaseScratchDir, "expected-changes");
+            var expected = File.Exists(expectedFile) ? File.ReadAllLines(expectedFile).ToHashSet() : new HashSet<string>();
+
+            // Commits of the original branch that were not already upstream (git skips those on purpose).
+            var r = await TryQueryAsync("log", "--reverse", "--no-merges", "--right-only", "--cherry-pick",
+                "--format=%H%x1f%s", $"{onto}...{origTip}", "--").ConfigureAwait(false);
+            if (!r.Success) return (result, origTip);
+            foreach (var rec in r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var f = rec.Split('\x1f');
+                if (f.Length < 2 || expected.Contains(f[0])) continue;
+                if (!applied.Contains(f[1].Trim())) result.Add(new DroppedCommit(f[0], f[1]));
+            }
+            return (result, origTip);
+        }
+        catch
+        {
+            return (result, null);
+        }
     }
 
     private void CleanRebaseScratch()

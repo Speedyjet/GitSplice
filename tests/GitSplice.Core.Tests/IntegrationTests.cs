@@ -391,14 +391,63 @@ public static class RebaseTests
         var r = await t.Repo.RebaseAsync("main");
         Assert.Equal(RebaseOutcome.StoppedConflicts, r.Outcome);
         var conflict = (await t.Repo.GetStatusAsync()).Conflicts.Single();
-        var (ours, theirs) = t.Repo.GetConflictSideLabels();
-        Assert.Contains("Base", ours);
-        Assert.Contains("Your commit", theirs);
+        var (ours, theirs) = await t.Repo.GetConflictSideLabelsAsync();
+        Assert.Contains("main — the branch you rebase onto", ours);
+        Assert.Contains("your commit \"topic change\"", theirs);
 
         await t.Repo.ResolveWithSideAsync(conflict, ours: false); // keep the topic version
         Assert.True(await t.Repo.ContinueOperationAsync());
         Assert.SequenceEqual(new[] { "topic second", "topic change", "main change", "base" }, await t.Subjects());
         Assert.Equal("topic\n", t.Read("f.txt"));
+    }
+
+    [Test]
+    public static async Task ResolvingWithBaseOnly_ReportsDroppedCommit()
+    {
+        using var t = await TempRepo.CreateAsync();
+        await t.CommitFile("f.txt", "base\n", "base");
+        await t.Repo.CreateBranchAsync("topic", "HEAD", checkout: true);
+        var lost = await t.CommitFile("f.txt", "topic\n", "Sticky tyres");
+        await t.CommitFile("g.txt", "g\n", "topic second");
+        await t.Repo.CheckoutAsync("main");
+        await t.CommitFile("f.txt", "main\n", "main change");
+        await t.Repo.CheckoutAsync("topic");
+        var before = await t.Git("rev-parse", "HEAD");
+
+        var r = await t.Repo.RebaseAsync("main");
+        Assert.Equal(RebaseOutcome.StoppedConflicts, r.Outcome);
+        var conflict = (await t.Repo.GetStatusAsync()).Conflicts.Single();
+        await t.Repo.ResolveWithSideAsync(conflict, ours: true); // keep main's version -> commit becomes empty
+        var done = await t.Repo.RebaseContinueWithResultAsync();
+        Assert.True(done.IsComplete);
+        Assert.Equal(1, done.UnexpectedlyDropped.Count);
+        Assert.Equal(lost, done.UnexpectedlyDropped[0].Sha);
+        Assert.Equal("Sticky tyres", done.UnexpectedlyDropped[0].Subject);
+        Assert.Equal(before, done.OriginalHead);
+    }
+
+    [Test]
+    public static async Task NormalAndIntentionalRebases_ReportNothingDropped()
+    {
+        var (t, shas) = await FiveCommits();
+        using var _ = t;
+        var plan = await t.Repo.PrepareInteractiveRebaseAsync(shas[0]);
+        plan.Items[0].Action = RebaseAction.Drop;
+        plan.Items[1].Action = RebaseAction.Reword; plan.Items[1].NewMessage = "renamed";
+        plan.Items[3].Action = RebaseAction.Fixup;
+        var r = await t.Repo.StartInteractiveRebaseAsync(plan);
+        Assert.True(r.IsComplete);
+        Assert.Equal(0, r.UnexpectedlyDropped.Count);
+
+        // skipping a conflicting commit on purpose is not "unexpected" either
+        await t.Repo.CreateBranchAsync("other", shas[0], checkout: true);
+        await t.CommitFile("f4.txt", "other\n", "other side");
+        await t.Repo.CheckoutAsync("main");
+        var rr = await t.Repo.RebaseAsync("other");
+        Assert.Equal(RebaseOutcome.StoppedConflicts, rr.Outcome);
+        var skipped = await t.Repo.RebaseSkipWithResultAsync();
+        Assert.True(skipped.IsComplete, skipped.Output);
+        Assert.Equal(0, skipped.UnexpectedlyDropped.Count);
     }
 
     [Test]

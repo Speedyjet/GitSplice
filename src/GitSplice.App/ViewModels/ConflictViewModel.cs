@@ -28,10 +28,10 @@ public sealed partial class ConflictBlockViewModel : ObservableObject
     public string ChoiceText => Choice switch
     {
         ConflictChoice.Unresolved => "unresolved",
-        ConflictChoice.Ours => "✓ ours",
-        ConflictChoice.Theirs => "✓ theirs",
-        ConflictChoice.OursThenTheirs => "✓ ours + theirs",
-        ConflictChoice.TheirsThenOurs => "✓ theirs + ours",
+        ConflictChoice.Ours => "✓ left",
+        ConflictChoice.Theirs => "✓ right",
+        ConflictChoice.OursThenTheirs => "✓ left + right",
+        ConflictChoice.TheirsThenOurs => "✓ right + left",
         ConflictChoice.Base => "✓ base",
         _ => "✓ edited",
     };
@@ -62,15 +62,14 @@ public sealed partial class ConflictViewModel : ObservableObject
     {
         _repo = repo;
         _file = file;
-        var (o, t) = repo.GetConflictSideLabels();
-        OursLabel = o;
-        TheirsLabel = t;
     }
 
     public string FilePath => _file.Path;
     public string Kind => _file.ConflictDescription;
-    public string OursLabel { get; }
-    public string TheirsLabel { get; }
+    [ObservableProperty] private string _oursLabel = "Ours";
+    [ObservableProperty] private string _theirsLabel = "Theirs";
+    [ObservableProperty] private string _warning = "";
+    [ObservableProperty] private bool _hasWarning;
     public ObservableCollection<ConflictBlockViewModel> Blocks { get; } = new();
 
     [ObservableProperty] private string _result = "";
@@ -84,6 +83,8 @@ public sealed partial class ConflictViewModel : ObservableObject
     public async Task LoadAsync()
     {
         var v = await _repo.GetConflictVersionsAsync(_file.Path);
+        OursLabel = v.OursLabel;
+        TheirsLabel = v.TheirsLabel;
         if (v.WorkingCopy == null || v.Ours == null || v.Theirs == null)
         {
             HasTextConflicts = false;
@@ -129,7 +130,18 @@ public sealed partial class ConflictViewModel : ObservableObject
             _updatingResult = false;
         }
         CanSave = Blocks.Count == 0 || !ConflictParser.HasConflictMarkers(Result);
+        UpdateWarning();
         Info = unresolved > 0 ? $"{unresolved} of {Blocks.Count} region(s) unresolved." : "All regions resolved — review the result and save.";
+    }
+
+    /// <summary>Warn when the resolution keeps nothing of the commit being replayed (git would then drop it).</summary>
+    private void UpdateWarning()
+    {
+        var allOurs = Blocks.Count > 0 && Blocks.All(b => b.Choice is ConflictChoice.Ours or ConflictChoice.Base);
+        HasWarning = allOurs && _repo.OursDiscardsYourCommit;
+        Warning = HasWarning
+            ? $"Every region keeps \"{OursLabel}\". Your commit's change to this file is thrown away — if this is its only change, git drops the whole commit."
+            : "";
     }
 
     partial void OnResultChanged(string value)
@@ -161,6 +173,11 @@ public sealed partial class ConflictViewModel : ObservableObject
     [RelayCommand]
     private async Task KeepWholeOursAsync()
     {
+        if (_repo.OursDiscardsYourCommit && Window != null &&
+            !await Services.Dialogs.ConfirmAsync(Window, "Keep the other branch's version?",
+                $"This keeps \"{OursLabel}\" and throws away the change from {TheirsLabel} in this file.\n" +
+                "If that was the commit's only change, the commit disappears from your branch.", "Keep it anyway", destructive: true))
+            return;
         try
         {
             await _repo.ResolveWithSideAsync(_file, ours: true);
@@ -192,4 +209,5 @@ public sealed partial class ConflictViewModel : ObservableObject
     }
 
     public event Action? CloseRequested;
+    public Avalonia.Controls.Window? Window { get; set; }
 }

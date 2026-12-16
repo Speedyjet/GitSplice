@@ -416,8 +416,8 @@
                           <DockPanel.ContextMenu>
                             <ContextMenu>
                               <MenuItem Header="Resolve…" Command="{Binding Owner.ResolveConflictCommand}" CommandParameter="{Binding}" />
-                              <MenuItem Header="Take ours (whole file)" Command="{Binding Owner.TakeOursCommand}" CommandParameter="{Binding}" />
-                              <MenuItem Header="Take theirs (whole file)" Command="{Binding Owner.TakeTheirsCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Take ours — whole file (in a rebase: the branch you rebase onto)" Command="{Binding Owner.TakeOursCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Take theirs — whole file (in a rebase: your commit)" Command="{Binding Owner.TakeTheirsCommand}" CommandParameter="{Binding}" />
                               <MenuItem Header="Open external merge tool" Command="{Binding Owner.ExternalMergeToolCommand}" CommandParameter="{Binding}" />
                               <MenuItem Header="Mark resolved" Command="{Binding Owner.MarkResolvedCommand}" CommandParameter="{Binding}" />
                             </ContextMenu>
@@ -502,8 +502,12 @@
             </Grid>
           </TabItem>
 
-          <TabItem Header="Commit" FontSize="14">
-            <Grid ColumnDefinitions="340,4,*">
+          <TabItem Header="Selected commit" FontSize="14" ToolTip.Tip="Message, author and changed files of the commit selected in the history above">
+            <Panel>
+            <TextBlock IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNull}}" Classes="dim" FontSize="14"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="20"
+                       Text="Click a commit in the history above to see its message, author and changed files here.&#10;To make a new commit, use the Changes tab." />
+            <Grid ColumnDefinitions="340,4,*" IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Grid Grid.Column="0" RowDefinitions="*,4,*">
                 <ScrollViewer Grid.Row="0">
                   <SelectableTextBlock Text="{Binding DetailsText}" TextWrapping="Wrap" Margin="6" Classes="mono" FontSize="12" />
@@ -530,6 +534,7 @@
               <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
               <v:DiffView Grid.Column="2" DataContext="{Binding Diff}" />
             </Grid>
+            </Panel>
           </TabItem>
         </TabControl>
 

@@ -15,22 +15,78 @@ public sealed class ConflictVersions
 public sealed partial class Repository
 {
     /// <summary>
-    /// Labels for the two sides of a conflict. During a rebase "ours" is the branch being rebased onto
-    /// and "theirs" is the commit being replayed — the opposite of what most people expect.
+    /// Plain-language labels for the two sides of a conflict. During a rebase git's "ours" is the branch
+    /// being rebased ONTO and "theirs" is YOUR commit being replayed — the opposite of what most people
+    /// expect — so the labels name the actual branch and commit.
     /// </summary>
-    public (string Ours, string Theirs) GetConflictSideLabels()
+    public async Task<(string Ours, string Theirs)> GetConflictSideLabelsAsync()
     {
         var st = GetOperationState();
-        return st.Operation switch
+        async Task<string> Subject(string? sha)
         {
-            RepositoryOperation.Rebasing => ($"Base ({(st.Onto is { Length: > 8 } o ? o[..8] : "onto")})",
-                                             $"Your commit ({(st.StoppedSha is { Length: > 8 } s ? s[..8] : "being replayed")})"),
-            RepositoryOperation.Merging => ("Current branch (HEAD)", "Merged branch"),
-            RepositoryOperation.CherryPicking => ("Current branch (HEAD)", "Cherry-picked commit"),
-            RepositoryOperation.Reverting => ("Current branch (HEAD)", "Reverted change"),
-            _ => ("Ours (HEAD)", "Theirs"),
-        };
+            if (string.IsNullOrEmpty(sha)) return "";
+            var r = await TryQueryAsync("log", "-1", "--format=%s", sha).ConfigureAwait(false);
+            return r.Success ? r.StdOut.Trim() : "";
+        }
+        async Task<string?> BranchAt(string? sha)
+        {
+            if (string.IsNullOrEmpty(sha)) return null;
+            var r = await TryQueryAsync("for-each-ref", "--points-at", sha, "--format=%(refname:short)", "refs/heads", "refs/remotes").ConfigureAwait(false);
+            return r.Success ? r.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() : null;
+        }
+        static string Short(string? s) => s is { Length: > 8 } ? s[..8] : s ?? "";
+        static string Clip(string s) => s.Length > 50 ? s[..47] + "…" : s;
+
+        switch (st.Operation)
+        {
+            case RepositoryOperation.Rebasing:
+            {
+                var ontoName = RebaseUpstreamName() ?? await BranchAt(st.Onto).ConfigureAwait(false) ?? Short(st.Onto);
+                var subject = await Subject(st.StoppedSha).ConfigureAwait(false);
+                return ($"{ontoName} — the branch you rebase onto",
+                        $"your commit \"{Clip(subject)}\" ({Short(st.StoppedSha)})");
+            }
+            case RepositoryOperation.Merging:
+            {
+                var current = await GetCurrentBranchAsync().ConfigureAwait(false) ?? "HEAD";
+                var other = await BranchAt(st.OtherHead).ConfigureAwait(false) ?? Short(st.OtherHead);
+                return ($"{current} — your current branch", $"{other} — the branch being merged in");
+            }
+            case RepositoryOperation.CherryPicking:
+            {
+                var current = await GetCurrentBranchAsync().ConfigureAwait(false) ?? "HEAD";
+                return ($"{current} — your current branch", $"cherry-picked \"{Clip(await Subject(st.OtherHead).ConfigureAwait(false))}\"");
+            }
+            case RepositoryOperation.Reverting:
+                return ("your current branch", "the reverted change");
+            default:
+                return ("Ours (HEAD)", "Theirs");
+        }
     }
+
+    /// <summary>The name the rebase was started with ("rebase (start): checkout main" in the reflog).</summary>
+    private string? RebaseUpstreamName()
+    {
+        try
+        {
+            var log = Path.Combine(GitDir, "logs", "HEAD");
+            if (!File.Exists(log)) return null;
+            foreach (var line in File.ReadLines(log).Reverse().Take(500))
+            {
+                var msg = line.Split('\t', 2).ElementAtOrDefault(1) ?? "";
+                if (!msg.Contains("(start)") || !msg.Contains("rebase")) continue;
+                var i = msg.IndexOf("checkout ", StringComparison.Ordinal);
+                if (i < 0) return null;
+                var name = msg[(i + 9)..].Trim();
+                return name.Length >= 40 && name.All(Uri.IsHexDigit) ? null : name;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>True when keeping only "ours" for every conflict would throw away the replayed commit's change.</summary>
+    public bool OursDiscardsYourCommit => GetOperationState().Operation is RepositoryOperation.Rebasing or RepositoryOperation.CherryPicking;
 
     public async Task<ConflictVersions> GetConflictVersionsAsync(string path)
     {
@@ -42,7 +98,7 @@ public sealed partial class Repository
         var full = Path.Combine(WorkTree, path);
         string? working = null;
         try { if (File.Exists(full)) working = await File.ReadAllTextAsync(full).ConfigureAwait(false); } catch { }
-        var (ol, tl) = GetConflictSideLabels();
+        var (ol, tl) = await GetConflictSideLabelsAsync().ConfigureAwait(false);
         return new ConflictVersions
         {
             Base = await Stage(1).ConfigureAwait(false),
