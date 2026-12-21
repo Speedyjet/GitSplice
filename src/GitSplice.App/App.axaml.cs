@@ -47,6 +47,7 @@ public partial class App : Application
             vm.Owner = window;
             desktop.MainWindow = window;
             desktop.Exit += (_, _) => settings.Save();
+            window.Opened += (_, _) => vm.ScheduleStartupUpdateCheck();
 
             var startPath = Program.StartupArgs.FirstOrDefault(Directory.Exists) ?? settings.LastRepository;
             if (!string.IsNullOrEmpty(startPath) && Directory.Exists(startPath))

@@ -11,8 +11,8 @@ public sealed class AssertException(string message) : Exception(message);
 
 public static class Assert
 {
-    public static void True(bool cond, string? message = null) { if (!cond) throw new AssertException(message ?? "Expected true"); }
-    public static void False(bool cond, string? message = null) { if (cond) throw new AssertException(message ?? "Expected false"); }
+    public static void True(bool condition, string? message = null) { if (!condition) throw new AssertException(message ?? "Expected true"); }
+    public static void False(bool condition, string? message = null) { if (condition) throw new AssertException(message ?? "Expected false"); }
     public static void Equal<T>(T expected, T actual, string? message = null)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))

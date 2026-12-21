@@ -67,6 +67,7 @@
         <MenuItem Header="R_epair worktree links" Command="{Binding RepairWorktreesCommand}" />
       </MenuItem>
       <MenuItem Header="_Help">
+        <MenuItem Header="Check for _updates…" Command="{Binding CheckForUpdatesManuallyCommand}" />
         <MenuItem Header="Open error log folder" Command="{Binding OpenLogFolderCommand}" />
         <MenuItem Header="_About GitSplice…" Command="{Binding AboutCommand}" />
       </MenuItem>
@@ -98,6 +99,21 @@
           <TextBlock Text="{Binding HeadText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,0" />
         </StackPanel>
         <Panel />
+      </DockPanel>
+    </Border>
+
+    <!-- New version banner -->
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsUpdateAvailable}" Background="{DynamicResource GsHunkBg}" Padding="10,6">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="6" IsEnabled="{Binding !IsInstallingUpdate}">
+          <Button Content="What's new" Command="{Binding ShowReleaseNotesCommand}" />
+          <Button Content="Skip this version" Command="{Binding SkipThisVersionCommand}" />
+          <Button Content="Later" Command="{Binding RemindLaterCommand}" />
+          <Button Content="{Binding UpdateButtonText}" Classes="accent" Command="{Binding InstallUpdateCommand}" />
+        </StackPanel>
+        <ProgressBar DockPanel.Dock="Right" Width="140" Height="4" Margin="10,0" Minimum="0" Maximum="100"
+                     Value="{Binding UpdateDownloadPercent}" IsVisible="{Binding IsInstallingUpdate}" />
+        <TextBlock Text="{Binding UpdateText}" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
       </DockPanel>
     </Border>
 

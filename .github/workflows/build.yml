@@ -63,6 +63,15 @@ jobs:
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/codesign.pfx"
+      - name: winget manifests
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/GitSplice.App/GitSplice.App.csproj)
+          tag="${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+          ./packaging/winget/generate.sh "$version" artifacts/GitSplice-Setup-$version.exe ${tag:+"$tag"}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: winget-manifests
+          path: artifacts/winget/
       - uses: actions/upload-artifact@v6
         with:
           name: GitSplice-windows

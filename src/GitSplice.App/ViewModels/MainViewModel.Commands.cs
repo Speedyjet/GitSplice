@@ -121,23 +121,23 @@ public sealed partial class MainViewModel
     private async Task SettingsAsync()
     {
         if (Owner == null) return;
-        string? curName = null, curEmail = null;
+        string? currentName = null, currentEmail = null;
         bool repoOverride = false;
         if (Repo != null)
         {
-            try { (curName, curEmail, repoOverride) = await Repo.GetIdentityAsync(); } catch { }
+            try { (currentName, currentEmail, repoOverride) = await Repo.GetIdentityAsync(); } catch { }
         }
         else
         {
             var nameResult = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.name" }, new GitCallOptions { Quiet = true });
             var emailResult = await _runner.RunAsync(Environment.CurrentDirectory, new[] { "config", "--global", "--get", "user.email" }, new GitCallOptions { Quiet = true });
-            curName = nameResult.Success ? nameResult.StdOut.Trim() : null;
-            curEmail = emailResult.Success ? emailResult.StdOut.Trim() : null;
+            currentName = nameResult.Success ? nameResult.StdOut.Trim() : null;
+            currentEmail = emailResult.Success ? emailResult.StdOut.Trim() : null;
         }
         const string scopeAll = "All repositories (git config --global)";
         const string scopeRepo = "Only this repository";
-        var name = new Dialogs.Field { Label = "Your name (author of new commits)", Value = curName ?? "", Hint = "Oleh ..." };
-        var email = new Dialogs.Field { Label = "Your e-mail (use your GitHub e-mail or the no-reply one to link commits to your account)", Value = curEmail ?? "", Hint = "you@example.com" };
+        var name = new Dialogs.Field { Label = "Your name (author of new commits)", Value = currentName ?? "", Hint = "Oleh ..." };
+        var email = new Dialogs.Field { Label = "Your e-mail (use your GitHub e-mail or the no-reply one to link commits to your account)", Value = currentEmail ?? "", Hint = "you@example.com" };
         var scope = new Dialogs.Field
         {
             Label = "Apply to",
@@ -152,10 +152,11 @@ public sealed partial class MainViewModel
         var pull = new Dialogs.Field { Label = "Pull with rebase (instead of merge)", IsCheckbox = true, Checked = _settings.PullRebase };
         var stash = new Dialogs.Field { Label = "Autostash local changes when rebasing", IsCheckbox = true, Checked = _settings.RebaseAutostash };
         var refs = new Dialogs.Field { Label = "Rebase: also move stacked branches (--update-refs)", IsCheckbox = true, Checked = _settings.RebaseUpdateRefs };
-        if (!await Dialogs.FormAsync(Owner, "Settings", null, new[] { name, email, scope, size, theme, git, limit, pull, stash, refs }, "Save",
+        var updates = new Dialogs.Field { Label = "Check for new versions on startup", IsCheckbox = true, Checked = _settings.CheckForUpdates };
+        if (!await Dialogs.FormAsync(Owner, "Settings", null, new[] { name, email, scope, size, theme, git, limit, pull, stash, refs, updates }, "Save",
                 () => (name.Value.Trim().Length == 0) == (email.Value.Trim().Length == 0) && (email.Value.Trim().Length == 0 || email.Value.Contains('@')))) return;
 
-        if (name.Value.Trim() != (curName ?? "") || email.Value.Trim() != (curEmail ?? "") || (scope.Value == scopeRepo) != repoOverride)
+        if (name.Value.Trim() != (currentName ?? "") || email.Value.Trim() != (currentEmail ?? "") || (scope.Value == scopeRepo) != repoOverride)
         {
             if (name.Value.Trim().Length > 0)
             {
@@ -180,6 +181,7 @@ public sealed partial class MainViewModel
         _settings.PullRebase = pull.Checked;
         _settings.RebaseAutostash = stash.Checked;
         _settings.RebaseUpdateRefs = refs.Checked;
+        _settings.CheckForUpdates = updates.Checked;
         _settings.Save();
         _runner = new GitRunner(_settings.GitPath);
         if (Repo != null) await OpenRepositoryAsync(Repo.WorkTree);

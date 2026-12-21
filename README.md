@@ -55,6 +55,22 @@ shows each command that was run.
   force-with-lease fallback after history rewrites; merge, cherry-pick, revert, reset.
 - Built-in git console.
 
+## Install (Windows)
+
+Download `GitSplice-Setup-<version>.exe` from [Releases](https://github.com/Speedyjet/GitSplice/releases).
+The installer asks who to install for:
+
+| Choice | Folder | Admin rights |
+| --- | --- | --- |
+| Just for me (default) | `%LOCALAPPDATA%\Programs\GitSplice` | No; updates install without prompts |
+| All users | `%ProgramFiles%\GitSplice` | Yes, for install and each update |
+
+GitSplice checks GitHub Releases on startup (at most every 12 hours, can be turned off in Settings)
+and offers to install a newer version. The download is checked against the SHA-256 that GitHub publishes for the asset.
+
+Silent install: `GitSplice-Setup-<version>.exe /S [/CURRENTUSER | /ALLUSERS] [/D=<folder>]`.
+CI also produces winget manifests (`Speedyjet.GitSplice`, see `packaging/winget`).
+
 ## Build
 
 ```

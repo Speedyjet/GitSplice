@@ -17,6 +17,10 @@ public sealed class AppSettings
     public bool DiffWholeFile { get; set; }
     /// <summary>GitHub token, encrypted with Windows DPAPI for the current user (plain base64 elsewhere).</summary>
     public string? GitHubTokenProtected { get; set; }
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; }
+    /// <summary>A version the user chose to skip; it is not offered again.</summary>
+    public string? SkippedVersion { get; set; }
     public double WindowWidth { get; set; } = 1400;
     public double WindowHeight { get; set; } = 880;
 
