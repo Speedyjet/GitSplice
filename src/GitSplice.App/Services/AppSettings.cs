@@ -50,6 +50,9 @@ public sealed class AppSettings
         try
         {
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            // Outside Windows the GitHub token is not encrypted (no DPAPI), so keep the file private to the user.
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(FilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         catch { }
     }

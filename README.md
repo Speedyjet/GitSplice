@@ -76,6 +76,22 @@ and offers to install a newer version. The download is checked against the SHA-2
 Silent install: `GitSplice-Setup-<version>.exe /S [/CURRENTUSER | /ALLUSERS] [/D=<folder>]`.
 CI also produces winget manifests (`Speedyjet.GitSplice`, see `packaging/winget`).
 
+## Install (Linux)
+
+Download `GitSplice-<version>-linux-x64.tar.gz`, unpack it and run `./install.sh`. It installs for the
+current user only (no root): the app goes to `~/.local/opt/gitsplice`, a `gitsplice` command to
+`~/.local/bin` and an entry to the application menu. `uninstall.sh` removes it. Git must be installed.
+
+## Install (macOS)
+
+Download `GitSplice-<version>-osx-arm64.zip` (Apple Silicon) or `-osx-x64.zip` (Intel), unzip and move
+`GitSplice.app` to Applications. The app is not notarized by Apple (that needs a paid developer account),
+so the first launch is blocked: open **System Settings > Privacy & Security** and click **Open Anyway**,
+or run `xattr -dr com.apple.quarantine /Applications/GitSplice.app` once. GitSplice uses Homebrew's git
+when it is installed, otherwise the one from the Xcode command line tools.
+
+On Linux and macOS, GitSplice shows when a new version is out and opens its release page.
+
 ## Build
 
 ```

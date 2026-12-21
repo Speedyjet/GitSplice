@@ -59,10 +59,25 @@ public sealed class GitRunner
 
     public static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
+    /// <summary>Homebrew (Apple Silicon, then Intel) and MacPorts folders.</summary>
+    private static readonly string[] MacToolFolders = { "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin" };
+
     /// <summary>Locates git on PATH or in the default Git for Windows install locations.</summary>
     public static string FindGit()
     {
         var executableName = IsWindows ? "git.exe" : "git";
+
+        // Apps started from Finder get a minimal PATH (/usr/bin:/bin:...), where /usr/bin/git is
+        // Apple's stub that asks to install the Xcode tools. Prefer Homebrew's git when present.
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (var folder in MacToolFolders)
+            {
+                var candidate = Path.Combine(folder, "git");
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+
         var path = System.Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -122,6 +137,13 @@ public sealed class GitRunner
         };
         foreach (var argument in argList) startInfo.ArgumentList.Add(argument);
 
+        if (OperatingSystem.IsMacOS())
+        {
+            // Same minimal-PATH problem for the tools git itself starts (gpg, ssh-keygen, credential helpers).
+            var currentPath = startInfo.Environment.TryGetValue("PATH", out var existingPath) ? existingPath ?? "" : "";
+            var missingFolders = MacToolFolders.Where(folder => !currentPath.Split(':').Contains(folder));
+            startInfo.Environment["PATH"] = string.Join(':', missingFolders.Append(currentPath).Where(part => part.Length > 0));
+        }
         startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
         startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         startInfo.Environment["GIT_PAGER"] = "cat";
