@@ -55,6 +55,8 @@
         <MenuItem Header="_New branch…" Command="{Binding NewBranchCommand}" />
         <MenuItem Header="_Rebase…" Command="{Binding RebaseDialogCommand}" />
         <MenuItem Header="_Squash selected commits…" Command="{Binding SquashSelectedCommand}" />
+        <Separator />
+        <MenuItem Header="_Compare branches…" Command="{Binding CompareBranchesCommand}" />
       </MenuItem>
       <MenuItem Header="_GitHub" IsEnabled="{Binding HasRepo}">
         <MenuItem Header="_Create pull request…" Command="{Binding CreatePullRequestCommand}" />
@@ -238,6 +240,7 @@
                         <MenuItem Header="Merge into current branch…" Command="{Binding Owner.MergeIntoCurrentCommand}" CommandParameter="{Binding}" />
                         <MenuItem Header="Rebase current branch onto this…" Command="{Binding Owner.RebaseOntoCommand}" CommandParameter="{Binding}" />
                         <MenuItem Header="Interactive rebase current branch onto this…" Command="{Binding Owner.InteractiveRebaseOntoCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Compare with current branch" Command="{Binding Owner.CompareWithCurrentCommand}" CommandParameter="{Binding}" />
                         <Separator />
                         <MenuItem Header="New branch from here…" Command="{Binding Owner.NewBranchFromCommand}" CommandParameter="{Binding}" />
                         <MenuItem Header="Push" Command="{Binding Owner.PushBranchItemCommand}" CommandParameter="{Binding}" />
@@ -356,7 +359,9 @@
             <TextBlock DockPanel.Dock="Left" Classes="header" Text="HISTORY" VerticalAlignment="Center" Margin="2,0,10,0" />
             <TextBlock DockPanel.Dock="Right" Classes="dim" FontSize="11" VerticalAlignment="Center" Margin="8,0,2,0"
                        Text="Right-click a commit for rebase actions · Ctrl+click to multi-select" />
-            <TextBox Text="{Binding SearchText}" Watermark="Search commit messages…" MaxWidth="360" HorizontalAlignment="Left" />
+            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding SearchModes}" SelectedIndex="{Binding SearchModeIndex}"
+                      VerticalAlignment="Center" Margin="0,0,6,0" MinWidth="150" ToolTip.Tip="What to search in" />
+            <TextBox Text="{Binding SearchText}" Watermark="{Binding SearchWatermark}" MinWidth="280" MaxWidth="420" HorizontalAlignment="Left" />
           </DockPanel>
           <ListBox x:Name="CommitList" Classes="rows" ItemsSource="{Binding Commits}" SelectedItem="{Binding SelectedCommit}"
                    SelectionMode="Multiple" Background="Transparent">
@@ -391,6 +396,8 @@
                         <MenuItem Header="Mixed (keep changes unstaged)" Command="{Binding Owner.ResetMixedCommand}" CommandParameter="{Binding}" />
                         <MenuItem Header="Hard (discard changes)…" Command="{Binding Owner.ResetHardCommand}" CommandParameter="{Binding}" />
                       </MenuItem>
+                      <Separator />
+                      <MenuItem Header="Compare (2 selected: with each other; otherwise: with HEAD)" Command="{Binding Owner.CompareCommitsCommand}" CommandParameter="{Binding}" />
                       <Separator />
                       <MenuItem Header="Copy SHA" Command="{Binding Owner.CopyShaCommand}" CommandParameter="{Binding}" />
                       <MenuItem Header="Copy message" Command="{Binding Owner.CopyMessageCommand}" CommandParameter="{Binding}" />

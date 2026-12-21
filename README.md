@@ -54,6 +54,9 @@ shows each command that was run.
 - Branches, remote branches, tags, stashes; fetch, pull (rebase or merge), push with
   force-with-lease fallback after history rewrites; merge, cherry-pick, revert, reset.
 - Built-in git console.
+- History search by message, author, or text a commit added or removed (`git log -S`); all plain text, no patterns.
+- Compare two branches, tags or commits: commits only on each side and the files changed since they split.
+- Commit signing (SSH, GPG or X.509) in Settings; commit details show whether a signature is verified.
 
 ## Install (Windows)
 

@@ -230,6 +230,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             MaxCount = _settings.LogLimit,
             Search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
+            SearchMode = CurrentSearchMode,
         });
         var graph = GraphLayout.Compute(log);
         var headSha = await repo.ResolveAsync("HEAD");
@@ -427,6 +428,7 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var file in details.Files) CommitFiles.Add(new FileItemViewModel { Changed = file, Owner = this });
             BottomTabIndex = 1;
             SelectedCommitFile = CommitFiles.FirstOrDefault();
+            _ = AppendSignatureAsync(row);
         }
         catch (Exception ex)
         {

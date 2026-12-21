@@ -153,7 +153,28 @@ public sealed partial class MainViewModel
         var stash = new Dialogs.Field { Label = "Autostash local changes when rebasing", IsCheckbox = true, Checked = _settings.RebaseAutostash };
         var refs = new Dialogs.Field { Label = "Rebase: also move stacked branches (--update-refs)", IsCheckbox = true, Checked = _settings.RebaseUpdateRefs };
         var updates = new Dialogs.Field { Label = "Check for new versions on startup", IsCheckbox = true, Checked = _settings.CheckForUpdates };
-        if (!await Dialogs.FormAsync(Owner, "Settings", null, new[] { name, email, scope, size, theme, git, limit, pull, stash, refs, updates }, "Save",
+
+        // Commit signing is git config, so it needs a repository to read the effective values from.
+        var signingFormats = new[] { "SSH key", "GPG (OpenPGP) key", "X.509 certificate" };
+        var signingFormatValues = new[] { SigningFormat.Ssh, SigningFormat.OpenPgp, SigningFormat.X509 };
+        SigningSettings? currentSigning = Repo != null ? await Repo.GetSigningSettingsAsync() : null;
+        var signCommits = new Dialogs.Field { Label = "Sign commits (uses the scope chosen in \"Apply to\")", IsCheckbox = true, Checked = currentSigning?.SignCommits ?? false };
+        var signingFormat = new Dialogs.Field
+        {
+            Label = "Signing key type",
+            Choices = signingFormats,
+            Value = signingFormats[Array.IndexOf(signingFormatValues, currentSigning?.Format ?? SigningFormat.Ssh)],
+        };
+        var signingKey = new Dialogs.Field
+        {
+            Label = "Signing key (SSH: path to the .pub file or the key itself; GPG: key ID; empty = git default)",
+            Value = currentSigning?.Key ?? "",
+            Hint = @"C:\Users\you\.ssh\id_ed25519.pub",
+        };
+        var fields = new List<Dialogs.Field> { name, email, scope, size, theme, git, limit, pull, stash, refs, updates };
+        if (currentSigning != null) fields.AddRange(new[] { signCommits, signingFormat, signingKey });
+
+        if (!await Dialogs.FormAsync(Owner, "Settings", null, fields, "Save",
                 () => (name.Value.Trim().Length == 0) == (email.Value.Trim().Length == 0) && (email.Value.Trim().Length == 0 || email.Value.Contains('@')))) return;
 
         if (name.Value.Trim() != (currentName ?? "") || email.Value.Trim() != (currentEmail ?? "") || (scope.Value == scopeRepo) != repoOverride)
@@ -171,6 +192,23 @@ public sealed partial class MainViewModel
                     StatusText = $"Commits will be authored as {name.Value.Trim()} <{email.Value.Trim()}>";
                 }
                 catch (Exception ex) { await ShowErrorAsync("Save name and e-mail", ex); }
+            }
+        }
+        if (Repo != null && currentSigning != null)
+        {
+            var newSigning = new SigningSettings(
+                signCommits.Checked,
+                signingFormatValues[Math.Max(0, Array.IndexOf(signingFormats, signingFormat.Value))],
+                string.IsNullOrWhiteSpace(signingKey.Value) ? null : signingKey.Value.Trim(),
+                scope.Value == scopeRepo);
+            if (newSigning != currentSigning)
+            {
+                try
+                {
+                    await Repo.SetSigningSettingsAsync(newSigning);
+                    if (newSigning.SignCommits) StatusText = "New commits will be signed.";
+                }
+                catch (Exception ex) { await ShowErrorAsync("Save signing settings", ex); }
             }
         }
         var sizeIndex = sizes.IndexOf(size.Value);

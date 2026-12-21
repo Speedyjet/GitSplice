@@ -13,6 +13,17 @@ public sealed class LogOptions
     public string? Path { get; init; }
     public bool FirstParent { get; init; }
     public string? Search { get; init; }
+    public LogSearchMode SearchMode { get; init; } = LogSearchMode.Message;
+}
+
+public enum LogSearchMode
+{
+    /// <summary>Commit message contains the text.</summary>
+    Message,
+    /// <summary>Author name or e-mail contains the text.</summary>
+    Author,
+    /// <summary>The commit adds or removes the text in a file (git log -S, "pickaxe").</summary>
+    ChangedText,
 }
 
 public sealed partial class Repository
@@ -24,9 +35,15 @@ public sealed partial class Repository
         if (options.FirstParent) args.Add("--first-parent");
         if (!string.IsNullOrWhiteSpace(options.Search))
         {
+            // Plain text, not patterns: --fixed-strings covers --grep and --author, -S is literal by default.
             args.Add("--regexp-ignore-case");
             args.Add("--fixed-strings");
-            args.Add("--grep=" + options.Search);
+            args.Add(options.SearchMode switch
+            {
+                LogSearchMode.Author => "--author=" + options.Search,
+                LogSearchMode.ChangedText => "-S" + options.Search,
+                _ => "--grep=" + options.Search,
+            });
         }
         if (options.AllRefs)
         {
