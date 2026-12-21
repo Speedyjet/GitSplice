@@ -56,6 +56,8 @@ shows each command that was run.
 - Built-in git console.
 - History search by message, author, or text a commit added or removed (`git log -S`); all plain text, no patterns.
 - Compare two branches, tags or commits: commits only on each side and the files changed since they split.
+- Bisect: find the commit that broke something. Start from two commits (or Repository > Bisect), answer
+  Good / Bad / Skip in a banner; the graph marks good, bad, skipped and the commit under test.
 - Commit signing (SSH, GPG or X.509) in Settings; commit details show whether a signature is verified.
 
 ## Install (Windows)

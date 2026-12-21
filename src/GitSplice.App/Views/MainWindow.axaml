@@ -46,6 +46,7 @@
         <Separator />
         <MenuItem Header="_Stash changes…" Command="{Binding StashCommand}" />
         <MenuItem Header="Reflog (undo history)…" Command="{Binding ShowReflogCommand}" />
+        <MenuItem Header="_Bisect: find the commit that broke something…" Command="{Binding StartBisectDialogCommand}" />
         <MenuItem Header="Add remote…" Command="{Binding AddRemoteCommand}" />
         <Separator />
         <MenuItem Header="Open folder" Command="{Binding OpenInExplorerCommand}" />
@@ -116,6 +117,20 @@
         <ProgressBar DockPanel.Dock="Right" Width="140" Height="4" Margin="10,0" Minimum="0" Maximum="100"
                      Value="{Binding UpdateDownloadPercent}" IsVisible="{Binding IsInstallingUpdate}" />
         <TextBlock Text="{Binding UpdateText}" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
+      </DockPanel>
+    </Border>
+
+    <!-- Bisect banner -->
+    <Border DockPanel.Dock="Top" IsVisible="{Binding IsBisecting}" Background="{DynamicResource GsBannerBg}" Padding="10,6">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Spacing="6">
+          <Button Content="✓ Good (works)" Command="{Binding BisectGoodCommand}" IsVisible="{Binding IsBisectWaitingForAnswer}" />
+          <Button Content="✗ Bad (broken)" Command="{Binding BisectBadCommand}" IsVisible="{Binding IsBisectWaitingForAnswer}" />
+          <Button Content="Skip (can't test)" Command="{Binding BisectSkipCommand}" IsVisible="{Binding IsBisectWaitingForAnswer}" />
+          <Button Content="Show commit" Command="{Binding ShowFirstBadCommitCommand}" IsVisible="{Binding IsBisectFinished}" />
+          <Button Content="Stop bisect" Classes="accent" Command="{Binding StopBisectCommand}" />
+        </StackPanel>
+        <TextBlock Text="{Binding BisectText}" VerticalAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" />
       </DockPanel>
     </Border>
 
@@ -397,6 +412,11 @@
                         <MenuItem Header="Hard (discard changes)…" Command="{Binding Owner.ResetHardCommand}" CommandParameter="{Binding}" />
                       </MenuItem>
                       <Separator />
+                      <MenuItem Header="Bisect">
+                        <MenuItem Header="Start bisect (2 selected: older works, newer broken; otherwise: this works, HEAD broken)…" Command="{Binding Owner.StartBisectFromCommitCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Mark this commit good" Command="{Binding Owner.MarkCommitGoodCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Owner.IsBisecting}" />
+                        <MenuItem Header="Mark this commit bad" Command="{Binding Owner.MarkCommitBadCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Owner.IsBisecting}" />
+                      </MenuItem>
                       <MenuItem Header="Compare (2 selected: with each other; otherwise: with HEAD)" Command="{Binding Owner.CompareCommitsCommand}" CommandParameter="{Binding}" />
                       <Separator />
                       <MenuItem Header="Copy SHA" Command="{Binding Owner.CopyShaCommand}" CommandParameter="{Binding}" />

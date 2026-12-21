@@ -234,6 +234,8 @@ public sealed partial class MainViewModel : ObservableObject
         });
         var graph = GraphLayout.Compute(log);
         var headSha = await repo.ResolveAsync("HEAD");
+        var bisect = await repo.GetBisectStateAsync();
+        ApplyBisectState(bisect);
 
         // Badges by commit
         var badges = new Dictionary<string, List<RefBadge>>();
@@ -273,6 +275,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ToolTip = worktreeInfo.Path,
             });
         }
+        foreach (var (sha, badge) in BisectBadges(bisect)) Add(sha, badge);
         if (headSha != null && refs.All(gitRef => !gitRef.IsHead))
             Add(headSha, new RefBadge { Text = "HEAD (detached)", Background = Palette.HeadBranch, Weight = Avalonia.Media.FontWeight.Bold });
 
@@ -373,7 +376,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Repo == null) { IsOperationInProgress = false; return; }
         var state = Repo.GetOperationState();
-        IsOperationInProgress = state.Operation != RepositoryOperation.None;
+        // Bisect has its own banner with Good / Bad / Skip.
+        IsOperationInProgress = state.Operation is not (RepositoryOperation.None or RepositoryOperation.Bisecting);
         CanEditTodo = state.Operation == RepositoryOperation.Rebasing && state.IsInteractiveRebase;
         CanSkip = state.Operation is RepositoryOperation.Rebasing or RepositoryOperation.CherryPicking or RepositoryOperation.Reverting;
         if (!IsOperationInProgress) { OperationText = ""; return; }
