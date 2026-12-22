@@ -133,7 +133,7 @@ public static class Dialogs
     /// <summary>Shows a form; returns false when cancelled. Field values are updated in place.</summary>
     public static async Task<bool> FormAsync(Window owner, string title, string? description, IReadOnlyList<Field> fields, string okText = "OK", Func<bool>? validate = null)
     {
-        var window = CreateShell(title, 540);
+        var window = CreateShell(title, 620);
         var ok = false;
         var panel = new StackPanel { Margin = new Thickness(18), Spacing = 4 };
         if (!string.IsNullOrEmpty(description)) panel.Children.Add(Text(description));
@@ -144,12 +144,16 @@ public static class Dialogs
         {
             if (field.IsCheckbox)
             {
-                var checkBox = new CheckBox { Content = field.Label, IsChecked = field.Checked };
+                var checkBox = new CheckBox
+                {
+                    Content = new TextBlock { Text = field.Label, TextWrapping = TextWrapping.Wrap },
+                    IsChecked = field.Checked,
+                };
                 readers.Add(() => field.Checked = checkBox.IsChecked == true);
                 panel.Children.Add(checkBox);
                 continue;
             }
-            panel.Children.Add(new TextBlock { Text = field.Label, Margin = new Thickness(0, 6, 0, 2) });
+            panel.Children.Add(new TextBlock { Text = field.Label, Margin = new Thickness(0, 6, 0, 2), TextWrapping = TextWrapping.Wrap });
             if (field.Choices != null)
             {
                 var combo = new ComboBox { ItemsSource = field.Choices, HorizontalAlignment = HorizontalAlignment.Stretch };

@@ -413,11 +413,11 @@
                       </MenuItem>
                       <Separator />
                       <MenuItem Header="Bisect">
-                        <MenuItem Header="Start bisect (2 selected: older works, newer broken; otherwise: this works, HEAD broken)…" Command="{Binding Owner.StartBisectFromCommitCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="Start bisect here…" ToolTip.Tip="Two commits selected: the older one works, the newer one is broken. One commit: it works, HEAD is broken." Command="{Binding Owner.StartBisectFromCommitCommand}" CommandParameter="{Binding}" />
                         <MenuItem Header="Mark this commit good" Command="{Binding Owner.MarkCommitGoodCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Owner.IsBisecting}" />
                         <MenuItem Header="Mark this commit bad" Command="{Binding Owner.MarkCommitBadCommand}" CommandParameter="{Binding}" IsEnabled="{Binding Owner.IsBisecting}" />
                       </MenuItem>
-                      <MenuItem Header="Compare (2 selected: with each other; otherwise: with HEAD)" Command="{Binding Owner.CompareCommitsCommand}" CommandParameter="{Binding}" />
+                      <MenuItem Header="Compare…" ToolTip.Tip="Two commits selected: compare them with each other. One commit: compare it with HEAD." Command="{Binding Owner.CompareCommitsCommand}" CommandParameter="{Binding}" />
                       <Separator />
                       <MenuItem Header="Copy SHA" Command="{Binding Owner.CopyShaCommand}" CommandParameter="{Binding}" />
                       <MenuItem Header="Copy message" Command="{Binding Owner.CopyMessageCommand}" CommandParameter="{Binding}" />
