@@ -133,16 +133,26 @@ jobs:
         with:
           name: GitSplice-${{ matrix.runtime }}
           path: artifacts/GitSplice-*-${{ matrix.runtime }}.zip
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/') && (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # macOS runners can be delayed for a long time, so this job adds its own file to the
+          # release instead of holding up the release job. For a pushed v* tag the release job
+          # creates the release; wait for it (up to 15 minutes).
+          for attempt in $(seq 1 30); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$TAG" artifacts/GitSplice-*-${{ matrix.runtime }}.zip --clobber
 
   release:
-    needs: [package-windows, package-linux, package-macos]
-    # Windows and Linux packages are required; macOS packages are attached when they were built.
-    if: >-
-      always()
-      && needs.package-windows.result == 'success'
-      && needs.package-linux.result == 'success'
-      && startsWith(github.ref, 'refs/tags/')
-      && (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v'))
+    # Windows and Linux only; the macOS jobs attach their own files when a runner is available.
+    needs: [package-windows, package-linux]
+    if: startsWith(github.ref, 'refs/tags/') && (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -153,10 +163,6 @@ jobs:
         run: |
           # Plain gh CLI instead of third-party actions: nothing here depends on a Node.js runtime.
           gh run download "${{ github.run_id }}" --dir downloads --name GitSplice-windows --name GitSplice-linux
-          for mac_artifact in GitSplice-osx-arm64 GitSplice-osx-x64; do
-            gh run download "${{ github.run_id }}" --dir downloads --name "$mac_artifact" \
-              || echo "::warning::$mac_artifact was not built (macOS runner unavailable?); the release is published without it."
-          done
           mapfile -t files < <(find downloads -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.tar.gz' \))
           printf '%s\n' "${files[@]}"
           if gh release view "$TAG" >/dev/null 2>&1; then
