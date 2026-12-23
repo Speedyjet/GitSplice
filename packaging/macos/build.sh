@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 runtime="${1:-osx-arm64}"
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/GitSplice.App/GitSplice.App.csproj)
+version="$(./packaging/version.sh)"
 work_folder="artifacts/macos-${runtime}"
 app_folder="${work_folder}/GitSplice.app"
 rm -rf "$work_folder"

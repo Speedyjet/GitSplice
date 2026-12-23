@@ -3,7 +3,7 @@
 # icon, .desktop entry and install/uninstall scripts (per-user, no root needed).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/GitSplice.App/GitSplice.App.csproj)
+version="$(./packaging/version.sh)"
 runtime="${1:-linux-x64}"
 package_name="GitSplice-${version}-${runtime}"
 package_folder="artifacts/${package_name}"
