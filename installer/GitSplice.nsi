@@ -396,7 +396,25 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
-  Delete "$INSTDIR\${EXE}"
+  ; GitSplice.exe cannot be deleted while GitSplice is running. Do this first and stop
+  ; before touching anything else, so a cancelled uninstall leaves a working install.
+  StrCpy $R9 0
+uninstall_retry:
+  ClearErrors
+  ${If} ${FileExists} "$INSTDIR\${EXE}"
+    Delete "$INSTDIR\${EXE}"
+    ${If} ${Errors}
+      IntOp $R9 $R9 + 1
+      ${If} $R9 < 10
+        Sleep 500
+        Goto uninstall_retry
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(Running)" /SD IDCANCEL IDRETRY uninstall_retry
+      ; Cancel (or silent): nothing was removed yet.
+      SetErrorLevel 2
+      Abort "$(Running)"
+    ${EndIf}
+  ${EndIf}
   Delete "$INSTDIR\gitsplice.ico"
   Delete "$INSTDIR\${SCOPE_FILE}"
   Delete "$INSTDIR\Uninstall.exe"

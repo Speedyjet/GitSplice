@@ -10,7 +10,7 @@
     <AssemblyName>GitSplice</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.5.1</Version>
+    <Version>0.5.2</Version>
     <Company>Speedyjet</Company>
     <Authors>Speedyjet</Authors>
     <Copyright>© 2026 Speedyjet</Copyright>
